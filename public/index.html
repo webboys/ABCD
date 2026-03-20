@@ -1,0 +1,1404 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>山海藏雾 - 调度看板</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f5f0e8;
+      --bg-soft: #fffaf2;
+      --panel: rgba(255, 255, 255, 0.86);
+      --line: #e7dbc9;
+      --line-strong: #d8c7ae;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #0f766e;
+      --primary-2: #14b8a6;
+      --accent: #ea580c;
+      --danger: #dc2626;
+      --shadow: 0 12px 28px rgba(30, 41, 59, 0.12);
+      --radius: 18px;
+      --font-ui: "Manrope", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-title: "Playfair Display", "Times New Roman", serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      color: var(--text);
+      font-family: var(--font-ui);
+      background:
+        radial-gradient(circle at 8% 12%, rgba(15, 118, 110, 0.13), transparent 32%),
+        radial-gradient(circle at 88% 10%, rgba(234, 88, 12, 0.1), transparent 33%),
+        linear-gradient(0deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)),
+        var(--bg);
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.4;
+      background-image:
+        linear-gradient(rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .app {
+      position: relative;
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 1.25rem;
+      animation: fade-in 420ms ease;
+    }
+
+    .topbar {
+      display: flex;
+      gap: 1rem;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      padding: 1.1rem 1.2rem;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      min-width: 250px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #fff;
+      background: linear-gradient(145deg, var(--primary), var(--accent));
+      box-shadow: 0 8px 20px rgba(15, 118, 110, 0.22);
+    }
+
+    .brand-mark svg {
+      width: 26px;
+      height: 26px;
+    }
+
+    .brand h1 {
+      font-size: 1.32rem;
+      line-height: 1.15;
+      letter-spacing: 0.2px;
+      font-family: var(--font-title);
+      font-weight: 700;
+    }
+
+    .brand p {
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-top: 0.2rem;
+      max-width: 560px;
+      word-break: break-all;
+    }
+
+    .conn-chip {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 0.45rem;
+      padding: 0.16rem 0.52rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid #a7f3d0;
+      background: #ecfdf5;
+      color: #065f46;
+      vertical-align: text-top;
+    }
+
+    .conn-chip.bad {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      min-width: 310px;
+    }
+
+    .key-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.38rem 0.68rem;
+      border: 1px dashed #f2c78f;
+      border-radius: 999px;
+      background: #fff7e8;
+      color: #7c2d12;
+      font-size: 0.79rem;
+      font-weight: 700;
+    }
+
+    .cdkey-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.38rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #fff;
+      background: linear-gradient(135deg, var(--primary), var(--primary-2));
+    }
+
+    .cdkey-badge.empty {
+      background: linear-gradient(135deg, var(--danger), #f87171);
+    }
+
+    .btn {
+      border: 0;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.38rem;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 0.52rem 0.8rem;
+      transition: transform 0.15s ease, filter 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.04);
+    }
+
+    .btn-import {
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+
+    .btn-export-success {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #6ee7b7;
+    }
+
+    .btn-export-failed {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+    }
+
+    .btn-refresh {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #93c5fd;
+    }
+
+    .notice {
+      margin-top: 0.95rem;
+      border: 1px solid #f5d0a9;
+      border-left: 5px solid var(--accent);
+      border-radius: 14px;
+      background: #fff7ed;
+      padding: 0.85rem 1rem;
+      color: #7c2d12;
+      font-size: 0.88rem;
+      line-height: 1.45;
+      box-shadow: var(--shadow);
+    }
+
+    .stats-grid {
+      margin-top: 0.95rem;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(170px, 1fr));
+      gap: 0.8rem;
+    }
+
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 0.95rem 1rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat::after {
+      content: "";
+      position: absolute;
+      right: -22px;
+      top: -20px;
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    .stat-total::after { background: #cbd5e1; }
+    .stat-pending::after { background: #7dd3fc; }
+    .stat-success::after { background: #86efac; }
+    .stat-failed::after { background: #fca5a5; }
+
+    .stat-label {
+      font-size: 0.79rem;
+      color: #6b7280;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .stat-value {
+      margin-top: 0.36rem;
+      font-size: 2.05rem;
+      line-height: 1.1;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #stat-total { color: #0f172a; }
+    #stat-pending { color: #0284c7; }
+    #stat-success { color: #15803d; }
+    #stat-failed { color: #b91c1c; }
+
+    .queue-card {
+      margin-top: 0.8rem;
+      padding: 0.95rem 1rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+    }
+
+    .queue-main {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .queue-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: #e6fffa;
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    .queue-meta small {
+      display: block;
+      color: var(--muted);
+      font-size: 0.79rem;
+    }
+
+    .queue-meta strong {
+      display: block;
+      margin-top: 0.14rem;
+      font-size: 0.96rem;
+      font-weight: 700;
+    }
+
+    #stat-queue-count {
+      color: #0f766e;
+      font-size: 1.1rem;
+      font-variant-numeric: tabular-nums;
+      margin: 0 0.2rem;
+    }
+
+    .main-card {
+      margin-top: 0.8rem;
+      border-radius: 20px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      padding: 0.95rem 1rem 0.8rem;
+      border-bottom: 1px solid #efe7d9;
+      flex-wrap: wrap;
+    }
+
+    .tabs {
+      display: inline-flex;
+      background: #f8f2e8;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      border: 0;
+      cursor: pointer;
+      border-radius: 9px;
+      padding: 0.45rem 0.78rem;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #6b7280;
+      background: transparent;
+      white-space: nowrap;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .tab-btn.active {
+      background: #ffffff;
+      color: var(--primary);
+      border: 1px solid #b7e4dc;
+      box-shadow: 0 2px 8px rgba(15, 118, 110, 0.16);
+    }
+
+    .btn-reset {
+      background: #fff1f2;
+      color: #b91c1c;
+      border: 1px solid #fda4af;
+      display: none;
+    }
+
+    .table-wrap {
+      position: relative;
+      overflow-x: auto;
+      background: #fff;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 920px;
+    }
+
+    th, td {
+      border-bottom: 1px solid #f0e8dd;
+      text-align: left;
+      padding: 0.86rem 0.92rem;
+      font-size: 0.86rem;
+      vertical-align: middle;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      text-transform: uppercase;
+      letter-spacing: 0.75px;
+      font-size: 0.74rem;
+      color: #8b7355;
+      background: #faf5ed;
+    }
+
+    tbody tr:nth-child(2n) {
+      background: #fdfbf7;
+    }
+
+    tbody tr:hover {
+      background: #f7fbfa;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #64748b;
+      font-size: 0.82rem;
+    }
+
+    .msg {
+      max-width: 320px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .row-actions {
+      display: inline-flex;
+      gap: 0.35rem;
+      justify-content: flex-end;
+      min-width: max-content;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      padding: 0.22rem 0.58rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .chip.pending {
+      color: #075985;
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+    }
+
+    .chip.success {
+      color: #065f46;
+      background: #d1fae5;
+      border-color: #6ee7b7;
+    }
+
+    .chip.failed {
+      color: #991b1b;
+      background: #fee2e2;
+      border-color: #fca5a5;
+    }
+
+    .chip.default {
+      color: #475569;
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+
+    .action-btn {
+      border: 1px solid transparent;
+      background: #fff;
+      border-radius: 8px;
+      padding: 0.3rem 0.55rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .action-btn:hover { filter: brightness(1.05); }
+    .action-retry { color: #0369a1; border-color: #7dd3fc; background: #ecfeff; }
+    .action-cancel { color: #a16207; border-color: #fcd34d; background: #fffbeb; }
+    .action-delete { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
+
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      padding: 0.78rem 1rem 0.95rem;
+      background: #fffdf8;
+      border-top: 1px solid #efe7d9;
+      flex-wrap: wrap;
+    }
+
+    .pagination-info {
+      color: #6b7280;
+      font-size: 0.83rem;
+      font-weight: 600;
+    }
+
+    .pagination-controls {
+      display: inline-flex;
+      gap: 0.32rem;
+      background: #f8f2e8;
+      border: 1px solid var(--line);
+      padding: 0.25rem;
+      border-radius: 10px;
+    }
+
+    .page-btn {
+      width: 32px;
+      height: 32px;
+      border: 0;
+      cursor: pointer;
+      border-radius: 8px;
+      background: transparent;
+      color: #6b7280;
+      font-weight: 700;
+    }
+
+    .page-btn.active {
+      color: #fff;
+      background: linear-gradient(140deg, var(--primary), var(--primary-2));
+    }
+
+    .page-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 251, 244, 0.76);
+      backdrop-filter: blur(3px);
+      z-index: 3;
+    }
+
+    .loading-overlay.active {
+      display: flex;
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 4px solid rgba(15, 118, 110, 0.2);
+      border-top-color: var(--primary);
+      border-left-color: var(--accent);
+      animation: spin 1s linear infinite;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background: rgba(15, 23, 42, 0.58);
+      z-index: 30;
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-card {
+      width: min(760px, 100%);
+      border-radius: 16px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-soft);
+      box-shadow: 0 25px 56px rgba(0, 0, 0, 0.3);
+      padding: 1rem;
+      animation: rise 240ms ease;
+    }
+
+    .modal-card h3 {
+      font-size: 1.06rem;
+      margin-bottom: 0.64rem;
+      color: #1f2937;
+    }
+
+    .modal-card p {
+      color: #64748b;
+      font-size: 0.85rem;
+      line-height: 1.45;
+      margin-bottom: 0.65rem;
+    }
+
+    .modal-card code {
+      background: #f4ede1;
+      border: 1px solid #eadfce;
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      color: #7c2d12;
+    }
+
+    textarea, input[type="number"] {
+      width: 100%;
+      border: 1px solid #d8c9b2;
+      border-radius: 10px;
+      background: #fff;
+      color: #1f2937;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9rem;
+      padding: 0.75rem;
+      outline: none;
+    }
+
+    textarea:focus, input[type="number"]:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.15);
+    }
+
+    textarea {
+      min-height: 180px;
+      resize: vertical;
+      line-height: 1.52;
+      letter-spacing: 0.2px;
+    }
+
+    .modal-row {
+      display: flex;
+      gap: 0.58rem;
+      align-items: center;
+      margin: 0.55rem 0;
+    }
+
+    .modal-row label {
+      font-size: 0.83rem;
+      color: #475569;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.48rem;
+      margin-top: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      background: #fff;
+      color: #64748b;
+      border: 1px solid #d7c9b3;
+    }
+
+    .btn-primary {
+      background: linear-gradient(140deg, var(--primary), var(--primary-2));
+      color: #fff;
+      border: 1px solid rgba(15, 118, 110, 0.4);
+    }
+
+    .btn-warning {
+      background: linear-gradient(140deg, #0ea5e9, #0284c7);
+      color: #fff;
+      border: 1px solid rgba(14, 165, 233, 0.4);
+    }
+
+    .toasts {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-width: min(360px, calc(100vw - 32px));
+    }
+
+    .toast {
+      border-radius: 12px;
+      padding: 0.62rem 0.76rem;
+      color: #fff;
+      font-size: 0.86rem;
+      line-height: 1.35;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.23);
+      transform: translateX(120%);
+      opacity: 0;
+      transition: transform 0.23s ease, opacity 0.23s ease;
+    }
+
+    .toast.show {
+      transform: translateX(0);
+      opacity: 1;
+    }
+
+    .toast.success { background: rgba(22, 163, 74, 0.95); }
+    .toast.error { background: rgba(220, 38, 38, 0.95); }
+    .toast.info { background: rgba(14, 116, 144, 0.95); }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 1100px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(160px, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      .app {
+        padding: 0.78rem;
+      }
+
+      .topbar {
+        border-radius: 16px;
+      }
+
+      .brand h1 {
+        font-size: 1.12rem;
+      }
+
+      .brand p {
+        font-size: 0.74rem;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .queue-card {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .card-head {
+        padding: 0.75rem;
+      }
+
+      .pagination {
+        padding: 0.66rem 0.75rem 0.8rem;
+      }
+
+      .modal-card {
+        padding: 0.8rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M10 42L24 24L32 34L40 18L54 42" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M8 48H56" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+            <path d="M16 53C21 49 27 49 32 53C37 57 43 57 48 53" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>山海藏雾 调度看板 <span id="conn-status" class="conn-chip">连接中</span></h1>
+          <p>账号调度、批量导入、结果导出一体化后台</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="key-pill">
+          <span>接入模式</span>
+          <strong>服务端代理</strong>
+        </div>
+        <div id="cdkey-balance" class="cdkey-badge">余量: --</div>
+        <button class="btn btn-refresh" onclick="fetchData(true)">立即刷新</button>
+        <button class="btn btn-import" onclick="openImportModal()">导入账号</button>
+        <button class="btn btn-export-success" onclick="handleExport('success')">导出成功</button>
+        <button class="btn btn-export-failed" onclick="handleExport('failed')">导出失败</button>
+      </div>
+    </header>
+
+    <section class="notice">
+      统一处理账号导入、任务调度、状态查看与结果导出。
+    </section>
+
+    <section class="stats-grid">
+      <article class="stat stat-total">
+        <div class="stat-label">总账号数</div>
+        <div id="stat-total" class="stat-value">0</div>
+      </article>
+      <article class="stat stat-pending">
+        <div class="stat-label">等待中</div>
+        <div id="stat-pending" class="stat-value">0</div>
+      </article>
+      <article class="stat stat-success">
+        <div class="stat-label">成功</div>
+        <div id="stat-success" class="stat-value">0</div>
+      </article>
+      <article class="stat stat-failed">
+        <div class="stat-label">失败 / 异常</div>
+        <div id="stat-failed" class="stat-value">0</div>
+      </article>
+    </section>
+
+    <section class="queue-card">
+      <div class="queue-main">
+        <div class="queue-icon">队</div>
+        <div class="queue-meta">
+          <small>全局队列</small>
+          <strong>当前有 <span id="stat-queue-count">0</span> 个任务排队中</strong>
+        </div>
+      </div>
+      <button id="btn-reset-failed" class="btn btn-reset" onclick="resetAllFailed()">重试全部失败任务</button>
+    </section>
+
+    <section class="main-card">
+      <div class="card-head">
+        <div class="tabs" id="tabs-container">
+          <button class="tab-btn active" data-tab="recent">最近记录</button>
+          <button class="tab-btn" data-tab="pending">等待中</button>
+          <button class="tab-btn" data-tab="success">成功</button>
+          <button class="tab-btn" data-tab="failed">失败 / 异常</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="loading-overlay" id="loading-overlay">
+          <div class="spinner"></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 7%">编号</th>
+              <th style="width: 24%">邮箱</th>
+              <th style="width: 13%">状态</th>
+              <th style="width: 29%">消息</th>
+              <th style="width: 17%">完成时间</th>
+              <th style="width: 10%; text-align: right">操作</th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <tr>
+              <td colspan="6" style="padding: 2rem; text-align: center; color: #64748b;">加载中...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination">
+        <div id="pagination-info" class="pagination-info">显示 0 到 0，共 0 条</div>
+        <div id="pagination-controls" class="pagination-controls"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="import-modal" class="modal" aria-hidden="true">
+    <div class="modal-card">
+      <h3>批量导入账号</h3>
+      <p>
+        每行一个账号，支持以下格式：<br>
+        <code>账号----密码----辅助邮箱----2FA密钥</code> 或 <code>账号----密码----2FA密钥</code>
+      </p>
+      <textarea id="import-data" placeholder="示例账号----示例密码----辅助邮箱----2FA密钥"></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeImportModal()">取消</button>
+        <button class="btn btn-primary" id="btn-submit-import" onclick="submitImport()">解析并导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="export-modal" class="modal" aria-hidden="true">
+    <div class="modal-card">
+      <h3>导出成功记录</h3>
+      <p id="export-modal-subtitle">当前无可导出记录</p>
+      <div class="modal-row">
+        <label>总数</label>
+        <strong id="export-modal-total" style="font-size: 1.2rem; color: var(--primary);">0</strong>
+      </div>
+      <div class="modal-row">
+        <label for="export-limit-input">导出数量</label>
+        <input id="export-limit-input" type="number" value="1" min="1" onblur="clampExportLimit(this)">
+        <button class="btn btn-secondary" onclick="setExportLimitMax()">全部</button>
+      </div>
+      <p>点击后将同时复制到剪贴板，并保存为 <code>.txt</code> 文件。</p>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeExportModal()">取消</button>
+        <button class="btn btn-warning" id="btn-export-confirm" onclick="doExportCopyAndSave()">复制并保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toasts"></div>
+<script>
+    const state = {
+      currentTab: localStorage.getItem("activeDashboardTab") || "recent",
+      currentPage: 1,
+      refreshTimer: null,
+      isFetching: false,
+      exportMaxCount: 0
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function apiUrl(path) {
+      return `/${path.replace(/^\/+/, "")}`;
+    }
+
+    async function fetchJson(path, options = {}) {
+      const res = await fetch(apiUrl(path), {
+        credentials: "include",
+        ...options
+      });
+      const text = await res.text();
+
+      let data = null;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch (err) {
+          throw new Error(`接口返回非标准数据（状态码 ${res.status}）`);
+        }
+      }
+
+      if (!res.ok) {
+        const msg = (data && (data.message || data.error)) || `请求失败：状态码 ${res.status}`;
+        throw new Error(msg);
+      }
+
+      return data;
+    }
+
+    function setConnectionStatus(ok, message) {
+      const chip = $("conn-status");
+      chip.textContent = message;
+      chip.classList.toggle("bad", !ok);
+    }
+
+    function escapeHtml(input) {
+      const map = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#39;"
+      };
+      return String(input ?? "").replace(/[&<>"']/g, (m) => map[m]);
+    }
+
+    function statusToClass(status) {
+      if (status === "Pending") return "pending";
+      if (status === "Running" || status === "Success") return "success";
+      if (status === "Failed" || status === "Stopped") return "failed";
+      return "default";
+    }
+
+    function statusToLabel(status) {
+      const dict = {
+        Pending: "等待中",
+        Running: "运行中",
+        Success: "成功",
+        Failed: "失败",
+        Stopped: "已停止"
+      };
+      return dict[status] || status || "未知";
+    }
+
+    function initTabs() {
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === state.currentTab);
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach((x) => x.classList.remove("active"));
+          btn.classList.add("active");
+          state.currentTab = btn.dataset.tab;
+          state.currentPage = 1;
+          localStorage.setItem("activeDashboardTab", state.currentTab);
+          fetchData(true);
+        });
+      });
+    }
+
+    async function fetchData(showLoader = true) {
+      if (state.isFetching) return;
+      state.isFetching = true;
+      if (showLoader) $("loading-overlay").classList.add("active");
+
+      try {
+        const data = await fetchJson(`api/get_data?tab=${encodeURIComponent(state.currentTab)}&page=${state.currentPage}`);
+        if (!data || !data.success) {
+          throw new Error((data && data.message) || "接口返回错误");
+        }
+
+        renderStats(data.stats || {});
+        renderTable(data.accounts || [], data.pagination || { current_page: 1, total_rows: 0, limit: 20, total_pages: 1 });
+        renderPagination(data.pagination || { current_page: 1, total_rows: 0, limit: 20, total_pages: 1 });
+        setConnectionStatus(true, "已连接");
+      } catch (err) {
+        console.error(err);
+        setConnectionStatus(false, "连接异常");
+        showToast(`拉取失败：${err.message}`, "error");
+      } finally {
+        state.isFetching = false;
+        if (showLoader) {
+          setTimeout(() => $("loading-overlay").classList.remove("active"), 200);
+        }
+        clearInterval(state.refreshTimer);
+        state.refreshTimer = setInterval(() => fetchData(false), 10000);
+      }
+    }
+
+    function renderStats(stats) {
+      $("stat-total").textContent = Number(stats.total || 0).toLocaleString();
+      $("stat-pending").textContent = Number(stats.pending || 0).toLocaleString();
+      $("stat-success").textContent = Number(stats.success || 0).toLocaleString();
+      $("stat-failed").textContent = Number(stats.failed || 0).toLocaleString();
+      $("stat-queue-count").textContent = Number(stats.global_queue || 0).toLocaleString();
+
+      const uses = Number(stats.cdkey_uses ?? 0);
+      const badge = $("cdkey-balance");
+      badge.textContent = `余量: ${Number.isFinite(uses) ? uses : "--"}`;
+      badge.classList.toggle("empty", uses <= 0);
+
+      const resetBtn = $("btn-reset-failed");
+      resetBtn.style.display = Number(stats.failed || 0) > 0 ? "inline-flex" : "none";
+    }
+
+    function renderTable(accounts, pagination) {
+      const tbody = $("table-body");
+      if (!accounts || accounts.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="padding:2rem;text-align:center;color:#64748b;">暂无记录</td></tr>';
+        return;
+      }
+
+      const totalRows = Number(pagination.total_rows || accounts.length);
+      const limit = Number(pagination.limit || accounts.length || 1);
+      const page = Number(pagination.current_page || 1);
+
+      const rows = accounts.map((acc, index) => {
+        const status = acc.status || "未知";
+        const badgeClass = statusToClass(status);
+        const displayId = totalRows - ((page - 1) * limit) - index;
+
+        const message = acc.message || "暂无";
+        const isRiskAccount = message.toLowerCase().includes("risk");
+        const actions = [];
+
+        if ((status === "Failed" || status === "Stopped") && !isRiskAccount) {
+          actions.push(`<button class="action-btn action-retry" onclick="rerunAccount(${Number(acc.id)})">重试</button>`);
+        }
+        if (status === "Pending") {
+          actions.push(`<button class="action-btn action-cancel" onclick="cancelAccount(${Number(acc.id)})">取消</button>`);
+        }
+        if (status !== "Running" && status !== "Success" && status !== "Pending") {
+          actions.push(`<button class="action-btn action-delete" onclick="deleteAccount(${Number(acc.id)})">删除</button>`);
+        }
+
+        return `
+          <tr>
+            <td class="mono">${displayId}</td>
+            <td style="font-weight:700">${escapeHtml(acc.email || "-")}</td>
+            <td><span class="chip ${badgeClass}">${escapeHtml(statusToLabel(status))}</span></td>
+            <td title="${escapeHtml(message)}"><span class="msg chip ${badgeClass}">${escapeHtml(message)}</span></td>
+            <td class="mono">${escapeHtml(acc.completed_at || "-")}</td>
+            <td style="text-align:right"><span class="row-actions">${actions.join("")}</span></td>
+          </tr>
+        `;
+      });
+
+      tbody.innerHTML = rows.join("");
+    }
+
+    function renderPagination(pg) {
+      const info = $("pagination-info");
+      const controls = $("pagination-controls");
+
+      const totalRows = Number(pg.total_rows || 0);
+      const current = Number(pg.current_page || 1);
+      const limit = Number(pg.limit || 20);
+      const totalPages = Math.max(1, Number(pg.total_pages || 1));
+
+      if (totalRows === 0) {
+        info.textContent = "显示 0 到 0，共 0 条";
+        controls.innerHTML = "";
+        return;
+      }
+
+      const startIdx = (current - 1) * limit + 1;
+      const endIdx = Math.min(current * limit, totalRows);
+      info.textContent = `显示 ${startIdx} 到 ${endIdx}，共 ${totalRows} 条`;
+
+      let startPage = Math.max(1, current - 2);
+      let endPage = Math.min(totalPages, startPage + 4);
+      if (endPage - startPage < 4) {
+        startPage = Math.max(1, endPage - 4);
+      }
+
+      const parts = [
+        `<button class="page-btn" ${current === 1 ? "disabled" : ""} onclick="goToPage(${current - 1})"><<</button>`
+      ];
+
+      for (let i = startPage; i <= endPage; i += 1) {
+        parts.push(`<button class="page-btn ${i === current ? "active" : ""}" onclick="goToPage(${i})">${i}</button>`);
+      }
+
+      parts.push(`<button class="page-btn" ${current === totalPages ? "disabled" : ""} onclick="goToPage(${current + 1})">>></button>`);
+      controls.innerHTML = parts.join("");
+    }
+
+    function goToPage(page) {
+      if (page < 1) return;
+      state.currentPage = page;
+      fetchData(true);
+    }
+
+    async function rerunAccount(id) {
+      const fd = new FormData();
+      fd.append("id", id);
+      try {
+        const data = await fetchJson("api/rerun", { method: "POST", body: fd });
+        if (data.success) {
+          showToast("已加入重试队列", "success");
+          fetchData(true);
+        } else {
+          showToast(data.message || "操作失败", "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function cancelAccount(id) {
+      if (!confirm("确定取消该排队任务吗？")) return;
+      const fd = new FormData();
+      fd.append("id", id);
+      try {
+        const data = await fetchJson("api/cancel_account", { method: "POST", body: fd });
+        if (data.success) {
+          showToast("任务已取消", "success");
+          fetchData(true);
+        } else {
+          showToast(data.message || "操作失败", "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function deleteAccount(id) {
+      if (!confirm("确定删除这条账号记录吗？")) return;
+      const fd = new FormData();
+      fd.append("id", id);
+      try {
+        const data = await fetchJson("api/delete_account_single", { method: "POST", body: fd });
+        if (data.success) {
+          showToast("记录已删除", "success");
+          fetchData(true);
+        } else {
+          showToast(data.message || "操作失败", "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function resetAllFailed() {
+      if (!confirm("确定重试全部失败任务吗？这可能会消耗余量。")) return;
+      try {
+        const data = await fetchJson("api/reset_all_failed");
+        if (data.success) {
+          showToast("失败任务已重新入队", "success");
+          fetchData(true);
+        } else {
+          showToast(data.message || "操作失败", "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function deleteAllData() {
+      if (!confirm("确定删除全部账号记录吗？")) return;
+      if (!confirm("请再次确认，此操作不可恢复。")) return;
+      try {
+        const data = await fetchJson("api/delete_all");
+        if (data.success) {
+          showToast("已清空全部记录", "success");
+          state.currentPage = 1;
+          fetchData(true);
+        } else {
+          showToast(data.message || "操作失败", "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function b64ToUtf8(b64) {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+
+    async function handleExport(type) {
+      if (type === "success") {
+        showToast("正在查询可导出数量...", "info");
+        try {
+          const data = await fetchJson("export?type=success&count_only=1");
+          if (data.success && data.total > 0) {
+            state.exportMaxCount = data.total;
+            $("export-modal-subtitle").textContent = `共有 ${data.total} 条可导出记录`;
+            $("export-modal-total").textContent = data.total;
+            const input = $("export-limit-input");
+            input.max = data.total;
+            input.value = data.total;
+            $("export-modal").style.display = "flex";
+          } else {
+            showToast(data.total === 0 ? "暂无可导出记录" : (data.message || "查询失败"), "error");
+          }
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+        return;
+      }
+
+      showToast("正在导出失败记录...", "info");
+      try {
+        const data = await fetchJson("export?type=failed");
+        if (!data.success) {
+          showToast(data.message || "导出失败", "error");
+          return;
+        }
+        const text = b64ToUtf8(data.content);
+        downloadText(text, data.filename || "失败记录导出.txt");
+        showToast(data.message || "失败记录导出成功", "success");
+        fetchData(true);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function clampExportLimit(input) {
+      let v = Number.parseInt(input.value, 10);
+      if (!Number.isFinite(v) || v < 1) v = 1;
+      if (state.exportMaxCount > 0 && v > state.exportMaxCount) v = state.exportMaxCount;
+      input.value = v;
+    }
+
+    function setExportLimitMax() {
+      $("export-limit-input").value = state.exportMaxCount || 1;
+    }
+
+    function closeExportModal() {
+      $("export-modal").style.display = "none";
+    }
+
+    function closeImportModal() {
+      $("import-modal").style.display = "none";
+    }
+
+    function openImportModal() {
+      $("import-data").value = "";
+      $("import-modal").style.display = "flex";
+    }
+
+    async function doExportCopyAndSave() {
+      const limit = Number.parseInt($("export-limit-input").value, 10) || state.exportMaxCount || 1;
+      const btn = $("btn-export-confirm");
+      btn.disabled = true;
+      btn.textContent = "处理中...";
+      try {
+        const data = await fetchJson(`export?type=success&limit=${limit}`);
+        if (!data.success) {
+          showToast(data.message || "导出失败", "error");
+          return;
+        }
+
+        const text = b64ToUtf8(data.content);
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("已复制到剪贴板", "success");
+        } catch (err) {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          showToast("已复制到剪贴板", "success");
+        }
+
+        downloadText(text, data.filename || "成功记录导出.txt");
+        closeExportModal();
+        fetchData(true);
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "复制并保存";
+      }
+    }
+
+    async function submitImport() {
+      const content = $("import-data").value.trim();
+      if (!content) {
+        showToast("请输入账号数据", "error");
+        return;
+      }
+
+      const btn = $("btn-submit-import");
+      btn.disabled = true;
+      btn.textContent = "导入中...";
+
+      const fd = new FormData();
+      fd.append("account_data", content);
+
+      try {
+        const data = await fetchJson("api/import_accounts", { method: "POST", body: fd });
+        if (data.success) {
+          showToast(data.message || "导入成功", "success");
+          closeImportModal();
+          fetchData(true);
+        } else {
+          showToast(data.message || "导入失败", "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "解析并导入";
+      }
+    }
+
+    function downloadText(text, filename) {
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    }
+
+    function showToast(message, type = "info") {
+      const box = document.createElement("div");
+      box.className = `toast ${type}`;
+      box.textContent = message;
+      $("toast-container").appendChild(box);
+
+      requestAnimationFrame(() => box.classList.add("show"));
+
+      setTimeout(() => {
+        box.classList.remove("show");
+        setTimeout(() => box.remove(), 260);
+      }, 3300);
+    }
+
+    function bindModalCloseByBackdrop() {
+      $("import-modal").addEventListener("click", (e) => {
+        if (e.target.id === "import-modal") closeImportModal();
+      });
+      $("export-modal").addEventListener("click", (e) => {
+        if (e.target.id === "export-modal") closeExportModal();
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initTabs();
+      bindModalCloseByBackdrop();
+      fetchData(true);
+    });
+</script>
+</body>
+</html>
