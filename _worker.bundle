@@ -1,0 +1,2011 @@
+------formdata-undici-040147995045
+Content-Disposition: form-data; name="metadata"
+
+{"main_module":"functionsWorker-0.9331762025268793.js"}
+------formdata-undici-040147995045
+Content-Disposition: form-data; name="functionsWorker-0.9331762025268793.js"; filename="functionsWorker-0.9331762025268793.js"
+Content-Type: application/javascript+module
+
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// _lib/auth.js
+var DEFAULT_AUTH_COOKIE = "__dashboard_session";
+var DEFAULT_DEVICE_COOKIE = "__dashboard_device";
+var DEFAULT_LICENSE_SESSION_HOURS = 12;
+var DEFAULT_ADMIN_SESSION_HOURS = 12;
+var encoder = new TextEncoder();
+var signingKeyCache = /* @__PURE__ */ new Map();
+function readEnvValue(env, names) {
+  for (const name of names) {
+    const value = env?.[name];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+  return "";
+}
+__name(readEnvValue, "readEnvValue");
+function clampHours(rawValue, fallbackHours) {
+  const parsed = Number.parseInt(String(rawValue || ""), 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallbackHours;
+  }
+  return Math.min(parsed, 24 * 30);
+}
+__name(clampHours, "clampHours");
+function toBase64Url(value) {
+  return btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+__name(toBase64Url, "toBase64Url");
+function fromBase64Url(value) {
+  const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return atob(padded);
+}
+__name(fromBase64Url, "fromBase64Url");
+function readCookie(cookieHeader, name) {
+  const pairs = String(cookieHeader || "").split(";").map((item) => item.trim()).filter(Boolean);
+  for (const pair of pairs) {
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = pair.slice(0, eqIndex).trim();
+    if (key !== name) continue;
+    return decodeURIComponent(pair.slice(eqIndex + 1).trim());
+  }
+  return "";
+}
+__name(readCookie, "readCookie");
+function timingSafeEqual(left, right) {
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i += 1) {
+    diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  }
+  return diff === 0;
+}
+__name(timingSafeEqual, "timingSafeEqual");
+async function getSigningKey(secret) {
+  if (signingKeyCache.has(secret)) {
+    return signingKeyCache.get(secret);
+  }
+  const keyPromise = crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  signingKeyCache.set(secret, keyPromise);
+  return keyPromise;
+}
+__name(getSigningKey, "getSigningKey");
+async function signPayload(secret, payload) {
+  const key = await getSigningKey(secret);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
+  const bytes = new Uint8Array(signature);
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return toBase64Url(binary);
+}
+__name(signPayload, "signPayload");
+function escapeHtml(input) {
+  return String(input ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+__name(escapeHtml, "escapeHtml");
+function serializeCookie(name, value, options = {}) {
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+  if (options.maxAge !== void 0) {
+    parts.push(`Max-Age=${Math.max(0, Number(options.maxAge) || 0)}`);
+  }
+  parts.push(`Path=${options.path || "/"}`);
+  parts.push(`SameSite=${options.sameSite || "Lax"}`);
+  if (options.httpOnly !== false) {
+    parts.push("HttpOnly");
+  }
+  if (options.secure !== false) {
+    parts.push("Secure");
+  }
+  return parts.join("; ");
+}
+__name(serializeCookie, "serializeCookie");
+function getAuthConfig(env) {
+  const adminPassword = readEnvValue(env, ["ADMIN_PASSWORD", "DASHBOARD_ADMIN_PASSWORD"]);
+  const sessionSecret = readEnvValue(env, ["AUTH_SESSION_SECRET", "SITE_SESSION_SECRET"]) || adminPassword;
+  return {
+    authCookieName: readEnvValue(env, ["AUTH_COOKIE_NAME"]) || DEFAULT_AUTH_COOKIE,
+    deviceCookieName: readEnvValue(env, ["DEVICE_COOKIE_NAME"]) || DEFAULT_DEVICE_COOKIE,
+    adminPassword,
+    sessionSecret,
+    adminSessionHours: clampHours(readEnvValue(env, ["ADMIN_SESSION_HOURS"]), DEFAULT_ADMIN_SESSION_HOURS),
+    licenseSessionHours: clampHours(readEnvValue(env, ["LICENSE_SESSION_HOURS"]), DEFAULT_LICENSE_SESSION_HOURS)
+  };
+}
+__name(getAuthConfig, "getAuthConfig");
+function normalizeNextPath(rawValue) {
+  const value = String(rawValue || "").trim();
+  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+    return "/";
+  }
+  if (value === "/login" || value.startsWith("/login?")) return "/";
+  if (value === "/admin/login" || value.startsWith("/admin/login?")) return "/admin/";
+  return value;
+}
+__name(normalizeNextPath, "normalizeNextPath");
+function getRouteScope(pathname) {
+  if (pathname === "/login" || pathname === "/logout" || pathname === "/admin/login" || pathname === "/admin/logout") {
+    return "public";
+  }
+  if (pathname === "/admin" || pathname.startsWith("/admin/") || pathname.startsWith("/api/admin/")) {
+    return "admin";
+  }
+  return "license";
+}
+__name(getRouteScope, "getRouteScope");
+function getLoginPathForScope(scope) {
+  return scope === "admin" ? "/admin/login" : "/login";
+}
+__name(getLoginPathForScope, "getLoginPathForScope");
+function buildLoginLocation(request, scope) {
+  const url = new URL(request.url);
+  const nextPath = normalizeNextPath(`${url.pathname}${url.search}`);
+  const loginUrl = new URL(getLoginPathForScope(scope), url.origin);
+  loginUrl.searchParams.set("next", nextPath);
+  return loginUrl.toString();
+}
+__name(buildLoginLocation, "buildLoginLocation");
+function isApiPath(pathname) {
+  return pathname.startsWith("/api/") || pathname === "/export";
+}
+__name(isApiPath, "isApiPath");
+function buildAccessDeniedResponse(request, options = {}) {
+  const scope = options.scope || getRouteScope(new URL(request.url).pathname);
+  const pathname = new URL(request.url).pathname;
+  if (isApiPath(pathname)) {
+    const requiresAdminLogin = scope === "admin";
+    return new Response(
+      JSON.stringify({
+        success: false,
+        message: requiresAdminLogin ? "\u8BF7\u5148\u767B\u5F55\u7BA1\u7406\u5458\u8D26\u53F7" : "\u8BF7\u5148\u8F93\u5165\u4F60\u7684\u5361\u5BC6",
+        requiresLogin: !requiresAdminLogin,
+        requiresAdminLogin
+      }),
+      {
+        status: 401,
+        headers: {
+          "content-type": "application/json; charset=UTF-8",
+          "cache-control": "no-store"
+        }
+      }
+    );
+  }
+  return Response.redirect(buildLoginLocation(request, scope), 302);
+}
+__name(buildAccessDeniedResponse, "buildAccessDeniedResponse");
+function ensureSessionSecret(env) {
+  const config = getAuthConfig(env);
+  if (!config.sessionSecret) {
+    throw new Error("\u7F3A\u5C11 AUTH_SESSION_SECRET\uFF0C\u65E0\u6CD5\u7B7E\u53D1\u767B\u5F55\u4F1A\u8BDD");
+  }
+  return config;
+}
+__name(ensureSessionSecret, "ensureSessionSecret");
+async function parseSession(request, env) {
+  const config = getAuthConfig(env);
+  if (!config.sessionSecret) {
+    return null;
+  }
+  const rawToken = readCookie(request.headers.get("Cookie"), config.authCookieName);
+  if (!rawToken) return null;
+  const parts = rawToken.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadPart, signaturePart] = parts;
+  const expectedSignature = await signPayload(config.sessionSecret, payloadPart);
+  if (!timingSafeEqual(signaturePart, expectedSignature)) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(fromBase64Url(payloadPart));
+    if (Number(payload.exp || 0) <= Date.now()) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+__name(parseSession, "parseSession");
+async function buildSessionCookie(env, payload) {
+  const config = ensureSessionSecret(env);
+  const payloadPart = toBase64Url(JSON.stringify(payload));
+  const signaturePart = await signPayload(config.sessionSecret, payloadPart);
+  const token = `${payloadPart}.${signaturePart}`;
+  const maxAge = Math.max(0, Math.floor((Number(payload.exp || 0) - Date.now()) / 1e3));
+  return serializeCookie(config.authCookieName, token, {
+    maxAge
+  });
+}
+__name(buildSessionCookie, "buildSessionCookie");
+function buildExpiredSessionCookie(env) {
+  const config = getAuthConfig(env);
+  return serializeCookie(config.authCookieName, "", { maxAge: 0 });
+}
+__name(buildExpiredSessionCookie, "buildExpiredSessionCookie");
+function readClientDeviceId(request, env) {
+  const config = getAuthConfig(env);
+  return readCookie(request.headers.get("Cookie"), config.deviceCookieName);
+}
+__name(readClientDeviceId, "readClientDeviceId");
+function createDeviceId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+__name(createDeviceId, "createDeviceId");
+function buildDeviceCookie(env, deviceId) {
+  const config = getAuthConfig(env);
+  return serializeCookie(config.deviceCookieName, deviceId, {
+    maxAge: 60 * 60 * 24 * 365,
+    httpOnly: false
+  });
+}
+__name(buildDeviceCookie, "buildDeviceCookie");
+function extractRequestMeta(request) {
+  const forwarded = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  const ip = forwarded.split(",")[0].trim();
+  return {
+    ip,
+    userAgent: request.headers.get("user-agent") || "",
+    colo: request.cf?.colo || ""
+  };
+}
+__name(extractRequestMeta, "extractRequestMeta");
+function buildHtmlResponse(html, options = {}) {
+  const headers = new Headers({
+    "content-type": "text/html; charset=UTF-8",
+    "cache-control": "no-store"
+  });
+  for (const cookie of options.cookies || []) {
+    if (cookie) {
+      headers.append("Set-Cookie", cookie);
+    }
+  }
+  return new Response(html, {
+    status: options.status || 200,
+    headers
+  });
+}
+__name(buildHtmlResponse, "buildHtmlResponse");
+function redirectTo(target, options = {}) {
+  const headers = new Headers({
+    Location: target,
+    "cache-control": "no-store"
+  });
+  for (const cookie of options.cookies || []) {
+    if (cookie) {
+      headers.append("Set-Cookie", cookie);
+    }
+  }
+  return new Response(null, {
+    status: options.status || 303,
+    headers
+  });
+}
+__name(redirectTo, "redirectTo");
+function renderAuthPage(options = {}) {
+  const errorMessage = options.errorMessage ? `<div class="error">${escapeHtml(options.errorMessage)}</div>` : "";
+  const description = escapeHtml(options.description || "");
+  const title = escapeHtml(options.title || "\u767B\u5F55");
+  const heading = escapeHtml(options.heading || options.title || "\u767B\u5F55");
+  const badge = escapeHtml(options.badge || "\u53D7\u4FDD\u62A4");
+  const action = escapeHtml(options.action || "/login");
+  const nextPath = escapeHtml(normalizeNextPath(options.nextPath));
+  const placeholder = escapeHtml(options.placeholder || "\u8BF7\u8F93\u5165");
+  const submitText = escapeHtml(options.submitText || "\u8FDB\u5165");
+  const hint = escapeHtml(options.hint || "");
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${title}</title>
+  <style>
+    :root {
+      --bg: #efe9dd;
+      --panel: rgba(255, 252, 246, 0.94);
+      --line: #e6d8c1;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #0f766e;
+      --accent: #ea580c;
+      --danger: #b91c1c;
+      --shadow: 0 18px 48px rgba(15, 23, 42, 0.14);
+      --radius: 22px;
+      --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      color: var(--text);
+      font-family: var(--font);
+      background:
+        radial-gradient(circle at 12% 12%, rgba(15, 118, 110, 0.14), transparent 28%),
+        radial-gradient(circle at 88% 18%, rgba(234, 88, 12, 0.12), transparent 30%),
+        linear-gradient(180deg, #faf6ef, var(--bg));
+    }
+
+    .card {
+      width: min(460px, 100%);
+      padding: 30px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      color: #065f46;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    h1 {
+      margin: 14px 0 8px;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    form {
+      margin-top: 22px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #475569;
+    }
+
+    input[type="password"], input[type="text"] {
+      width: 100%;
+      border: 1px solid #d8c9b2;
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 15px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.14);
+    }
+
+    button {
+      width: 100%;
+      margin-top: 14px;
+      border: 0;
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+    }
+
+    .error {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: var(--danger);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .hint {
+      margin-top: 16px;
+      font-size: 12px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">${badge}</span>
+    <h1>${heading}</h1>
+    <p>${description}</p>
+    <form method="post" action="${action}">
+      <input type="hidden" name="next" value="${nextPath}">
+      <label for="secret">${options.inputLabel ? escapeHtml(options.inputLabel) : "\u5BC6\u94A5"}</label>
+      <input id="secret" name="secret" type="${options.inputType || "password"}" autocomplete="off" placeholder="${placeholder}" required autofocus>
+      <button type="submit">${submitText}</button>
+    </form>
+    ${errorMessage}
+    ${hint ? `<div class="hint">${hint}</div>` : ""}
+  </main>
+</body>
+</html>`;
+  return buildHtmlResponse(html, options);
+}
+__name(renderAuthPage, "renderAuthPage");
+function renderBuyerLoginPage(options = {}) {
+  return renderAuthPage({
+    title: "\u5361\u5BC6\u767B\u5F55",
+    badge: "\u4E70\u5BB6\u5165\u53E3",
+    heading: "\u8BF7\u8F93\u5165\u4F60\u8D2D\u4E70\u7684\u5361\u5BC6",
+    description: "\u9A8C\u8BC1\u901A\u8FC7\u540E\u5373\u53EF\u8FDB\u5165\u5F53\u524D\u57DF\u540D\u3002\u4E0A\u6E38 TARGET_CDKEY \u4ECD\u7136\u53EA\u4FDD\u5B58\u5728\u670D\u52A1\u7AEF\uFF0C\u4E0D\u4F1A\u66B4\u9732\u7ED9\u4E70\u5BB6\u3002",
+    action: "/login",
+    inputLabel: "\u5361\u5BC6",
+    inputType: "text",
+    placeholder: "\u4F8B\u5982 PLANT-ABCD1-EFGH2-JKLM3",
+    submitText: "\u8FDB\u5165\u770B\u677F",
+    hint: "\u6BCF\u4E2A\u5361\u5BC6\u90FD\u53EF\u4EE5\u5355\u72EC\u7981\u7528\u3001\u8FC7\u671F\u6216\u9650\u5236\u8BBE\u5907\u6570\u91CF\u3002",
+    ...options
+  });
+}
+__name(renderBuyerLoginPage, "renderBuyerLoginPage");
+function renderAdminLoginPage(options = {}) {
+  return renderAuthPage({
+    title: "\u7BA1\u7406\u5458\u767B\u5F55",
+    badge: "\u7BA1\u7406\u5165\u53E3",
+    heading: "\u8BF7\u8F93\u5165\u7BA1\u7406\u5458\u5BC6\u7801",
+    description: "\u7BA1\u7406\u5458\u53EF\u4EE5\u751F\u6210\u5361\u5BC6\u3001\u67E5\u770B\u552E\u51FA\u60C5\u51B5\uFF0C\u5E76\u5355\u72EC\u7981\u7528\u6216\u91CD\u7F6E\u67D0\u4E2A\u4E70\u5BB6\u7684\u6388\u6743\u8BBE\u5907\u3002",
+    action: "/admin/login",
+    inputLabel: "\u7BA1\u7406\u5458\u5BC6\u7801",
+    inputType: "password",
+    placeholder: "\u8BF7\u8F93\u5165\u7BA1\u7406\u5458\u5BC6\u7801",
+    submitText: "\u8FDB\u5165\u7BA1\u7406\u53F0",
+    hint: "\u4E70\u5BB6\u767B\u5F55\u548C\u7BA1\u7406\u5458\u767B\u5F55\u5F7C\u6B64\u72EC\u7ACB\uFF0C\u5EFA\u8BAE\u4E3A\u7BA1\u7406\u5458\u5BC6\u7801\u8BBE\u7F6E\u66F4\u5F3A\u7684\u53E3\u4EE4\u3002",
+    ...options
+  });
+}
+__name(renderAdminLoginPage, "renderAdminLoginPage");
+
+// _lib/licenses.js
+function requireDb(env) {
+  if (!env?.DB) {
+    throw new Error("\u7F3A\u5C11 D1 \u7ED1\u5B9A DB\uFF0C\u8BF7\u5148\u5728 Cloudflare Pages / Wrangler \u4E2D\u7ED1\u5B9A\u6570\u636E\u5E93");
+  }
+  return env.DB;
+}
+__name(requireDb, "requireDb");
+function toIsoString(date) {
+  return date instanceof Date ? date.toISOString() : new Date(date).toISOString();
+}
+__name(toIsoString, "toIsoString");
+function parseInteger(value, fallback) {
+  const parsed = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+__name(parseInteger, "parseInteger");
+function sanitizePrefix(rawValue) {
+  const normalized = String(rawValue || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  return normalized || "PLANT";
+}
+__name(sanitizePrefix, "sanitizePrefix");
+function normalizeLicenseKey(rawValue) {
+  return String(rawValue || "").trim().toUpperCase().replace(/\s+/g, "").replace(/[^A-Z0-9-]/g, "");
+}
+__name(normalizeLicenseKey, "normalizeLicenseKey");
+function keyPreview(licenseKey) {
+  if (licenseKey.length <= 14) return licenseKey;
+  return `${licenseKey.slice(0, 10)}...${licenseKey.slice(-4)}`;
+}
+__name(keyPreview, "keyPreview");
+function randomSegment(length) {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+}
+__name(randomSegment, "randomSegment");
+function generateLicenseKey(prefix = "PLANT") {
+  const cleanPrefix = sanitizePrefix(prefix);
+  return `${cleanPrefix}-${randomSegment(5)}-${randomSegment(5)}-${randomSegment(5)}`;
+}
+__name(generateLicenseKey, "generateLicenseKey");
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+__name(sha256Hex, "sha256Hex");
+async function hashLicenseKey(env, licenseKey) {
+  const config = getAuthConfig(env);
+  const pepper = String(env?.LICENSE_KEY_PEPPER || config.sessionSecret || "license-pepper");
+  return sha256Hex(`${pepper}::${normalizeLicenseKey(licenseKey)}`);
+}
+__name(hashLicenseKey, "hashLicenseKey");
+function rowToLicense(row) {
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    key_preview: row.key_preview,
+    note: row.note || "",
+    status: row.status,
+    effective_status: row.effective_status || row.status,
+    max_devices: Number(row.max_devices || 1),
+    device_count: Number(row.device_count || 0),
+    created_at: row.created_at || "",
+    updated_at: row.updated_at || "",
+    expires_at: row.expires_at || "",
+    last_used_at: row.last_used_at || "",
+    last_ip: row.last_ip || "",
+    last_user_agent: row.last_user_agent || ""
+  };
+}
+__name(rowToLicense, "rowToLicense");
+function currentIso() {
+  return (/* @__PURE__ */ new Date()).toISOString();
+}
+__name(currentIso, "currentIso");
+async function insertLog(env, licenseId, action, detail, request) {
+  const db = requireDb(env);
+  const meta = request ? extractRequestMeta(request) : { ip: "", userAgent: "" };
+  await db.prepare(
+    `INSERT INTO license_logs (license_id, action, detail, ip, user_agent, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`
+  ).bind(licenseId || null, action, detail || "", meta.ip, meta.userAgent, currentIso()).run();
+}
+__name(insertLog, "insertLog");
+async function getLicenseRowByHash(env, keyHash) {
+  const db = requireDb(env);
+  const nowIso = currentIso();
+  const result = await db.prepare(
+    `SELECT
+         lk.*,
+         CASE
+           WHEN lk.status = 'disabled' THEN 'disabled'
+           WHEN lk.expires_at IS NOT NULL AND lk.expires_at != '' AND lk.expires_at <= ?1 THEN 'expired'
+           ELSE 'active'
+         END AS effective_status,
+         (SELECT COUNT(*) FROM license_devices ld WHERE ld.license_id = lk.id) AS device_count
+       FROM license_keys lk
+       WHERE lk.key_hash = ?2
+       LIMIT 1`
+  ).bind(nowIso, keyHash).first();
+  return rowToLicense(result);
+}
+__name(getLicenseRowByHash, "getLicenseRowByHash");
+async function getLicenseRowById(env, id) {
+  const db = requireDb(env);
+  const nowIso = currentIso();
+  const result = await db.prepare(
+    `SELECT
+         lk.*,
+         CASE
+           WHEN lk.status = 'disabled' THEN 'disabled'
+           WHEN lk.expires_at IS NOT NULL AND lk.expires_at != '' AND lk.expires_at <= ?1 THEN 'expired'
+           ELSE 'active'
+         END AS effective_status,
+         (SELECT COUNT(*) FROM license_devices ld WHERE ld.license_id = lk.id) AS device_count
+       FROM license_keys lk
+       WHERE lk.id = ?2
+       LIMIT 1`
+  ).bind(nowIso, Number(id)).first();
+  return rowToLicense(result);
+}
+__name(getLicenseRowById, "getLicenseRowById");
+async function deviceRowExists(env, licenseId, deviceId) {
+  const db = requireDb(env);
+  const row = await db.prepare("SELECT id FROM license_devices WHERE license_id = ?1 AND device_id = ?2 LIMIT 1").bind(Number(licenseId), deviceId).first();
+  return Boolean(row);
+}
+__name(deviceRowExists, "deviceRowExists");
+function loginError(message) {
+  return { ok: false, message };
+}
+__name(loginError, "loginError");
+async function loginWithLicenseKey(env, rawLicenseKey, deviceId, request) {
+  const licenseKey = normalizeLicenseKey(rawLicenseKey);
+  if (!licenseKey) {
+    return loginError("\u8BF7\u8F93\u5165\u6709\u6548\u5361\u5BC6");
+  }
+  if (!deviceId) {
+    return loginError("\u8BBE\u5907\u6807\u8BC6\u751F\u6210\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5");
+  }
+  const keyHash = await hashLicenseKey(env, licenseKey);
+  const license = await getLicenseRowByHash(env, keyHash);
+  if (!license) {
+    return loginError("\u5361\u5BC6\u4E0D\u5B58\u5728");
+  }
+  if (license.effective_status === "disabled") {
+    await insertLog(env, license.id, "login_denied", "license_disabled", request);
+    return loginError("\u5361\u5BC6\u5DF2\u88AB\u7981\u7528");
+  }
+  if (license.effective_status === "expired") {
+    await insertLog(env, license.id, "login_denied", "license_expired", request);
+    return loginError("\u5361\u5BC6\u5DF2\u8FC7\u671F");
+  }
+  const db = requireDb(env);
+  const nowIso = currentIso();
+  const meta = extractRequestMeta(request);
+  const deviceExists = await deviceRowExists(env, license.id, deviceId);
+  if (!deviceExists && license.device_count >= license.max_devices) {
+    await insertLog(env, license.id, "login_denied", "device_limit_reached", request);
+    return loginError(`\u8BE5\u5361\u5BC6\u6700\u591A\u5141\u8BB8 ${license.max_devices} \u53F0\u8BBE\u5907\u767B\u5F55`);
+  }
+  if (deviceExists) {
+    await db.prepare(
+      `UPDATE license_devices
+         SET last_seen_at = ?1, last_ip = ?2, last_user_agent = ?3
+         WHERE license_id = ?4 AND device_id = ?5`
+    ).bind(nowIso, meta.ip, meta.userAgent, license.id, deviceId).run();
+  } else {
+    await db.prepare(
+      `INSERT INTO license_devices
+           (license_id, device_id, first_seen_at, last_seen_at, last_ip, last_user_agent)
+         VALUES (?1, ?2, ?3, ?3, ?4, ?5)`
+    ).bind(license.id, deviceId, nowIso, meta.ip, meta.userAgent).run();
+  }
+  await db.prepare(
+    `UPDATE license_keys
+       SET last_used_at = ?1, last_ip = ?2, last_user_agent = ?3, updated_at = ?1
+       WHERE id = ?4`
+  ).bind(nowIso, meta.ip, meta.userAgent, license.id).run();
+  await insertLog(env, license.id, "login_success", deviceExists ? "known_device" : "new_device", request);
+  const freshRow = await getLicenseRowById(env, license.id);
+  return {
+    ok: true,
+    license: freshRow
+  };
+}
+__name(loginWithLicenseKey, "loginWithLicenseKey");
+async function verifyLicenseSession(env, session, request) {
+  if (!session?.licenseId) {
+    return { ok: false, message: "\u4F1A\u8BDD\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55" };
+  }
+  const license = await getLicenseRowById(env, session.licenseId);
+  if (!license) {
+    return { ok: false, message: "\u5361\u5BC6\u4E0D\u5B58\u5728\u6216\u5DF2\u5220\u9664" };
+  }
+  if (license.effective_status === "disabled") {
+    return { ok: false, message: "\u5361\u5BC6\u5DF2\u88AB\u7981\u7528" };
+  }
+  if (license.effective_status === "expired") {
+    return { ok: false, message: "\u5361\u5BC6\u5DF2\u8FC7\u671F" };
+  }
+  const deviceId = session.deviceId;
+  if (!deviceId) {
+    return { ok: false, message: "\u8BBE\u5907\u4FE1\u606F\u7F3A\u5931\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55" };
+  }
+  const activeDevice = await deviceRowExists(env, license.id, deviceId);
+  if (!activeDevice) {
+    await insertLog(env, license.id, "session_denied", "device_binding_missing", request);
+    return { ok: false, message: "\u5F53\u524D\u8BBE\u5907\u6388\u6743\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55" };
+  }
+  return {
+    ok: true,
+    license
+  };
+}
+__name(verifyLicenseSession, "verifyLicenseSession");
+async function generateLicenses(env, options = {}) {
+  const db = requireDb(env);
+  const quantity = Math.max(1, Math.min(200, parseInteger(options.quantity, 1)));
+  const validityDays = Math.max(0, Math.min(3650, parseInteger(options.validityDays, 30)));
+  const maxDevices = Math.max(1, Math.min(20, parseInteger(options.maxDevices, 1)));
+  const note = String(options.note || "").trim().slice(0, 200);
+  const prefix = sanitizePrefix(options.prefix);
+  const expiresAt = validityDays > 0 ? toIsoString(new Date(Date.now() + validityDays * 24 * 60 * 60 * 1e3)) : "";
+  const createdAt = currentIso();
+  const keys = [];
+  while (keys.length < quantity) {
+    const plainKey = generateLicenseKey(prefix);
+    const preview = keyPreview(plainKey);
+    const keyHash = await hashLicenseKey(env, plainKey);
+    try {
+      await db.prepare(
+        `INSERT INTO license_keys
+             (key_hash, key_preview, note, status, max_devices, created_at, updated_at, expires_at)
+           VALUES (?1, ?2, ?3, 'active', ?4, ?5, ?5, ?6)`
+      ).bind(keyHash, preview, note, maxDevices, createdAt, expiresAt).run();
+      keys.push(plainKey);
+    } catch (error) {
+      if (!String(error?.message || "").toLowerCase().includes("unique")) {
+        throw error;
+      }
+    }
+  }
+  return {
+    keys,
+    note,
+    expires_at: expiresAt,
+    max_devices: maxDevices
+  };
+}
+__name(generateLicenses, "generateLicenses");
+async function listLicenses(env, options = {}) {
+  const db = requireDb(env);
+  const nowIso = currentIso();
+  const status = String(options.status || "all").trim().toLowerCase();
+  const search = String(options.search || "").trim();
+  const limit = Math.max(1, Math.min(200, parseInteger(options.limit, 100)));
+  const where = [];
+  const binds = [nowIso];
+  if (status === "active") {
+    where.push(`lk.status = 'active' AND (lk.expires_at IS NULL OR lk.expires_at = '' OR lk.expires_at > ?1)`);
+  } else if (status === "disabled") {
+    where.push(`lk.status = 'disabled'`);
+  } else if (status === "expired") {
+    where.push(`lk.status != 'disabled' AND lk.expires_at IS NOT NULL AND lk.expires_at != '' AND lk.expires_at <= ?1`);
+  }
+  if (search) {
+    binds.push(`%${search}%`);
+    const bindIndex = binds.length;
+    const maybeId = Number.parseInt(search, 10);
+    if (Number.isFinite(maybeId)) {
+      binds.push(maybeId);
+      where.push(`(lk.key_preview LIKE ?${bindIndex} OR lk.note LIKE ?${bindIndex} OR lk.id = ?${bindIndex + 1})`);
+    } else {
+      where.push(`(lk.key_preview LIKE ?${bindIndex} OR lk.note LIKE ?${bindIndex})`);
+    }
+  }
+  binds.push(limit);
+  const sql = `
+    SELECT
+      lk.*,
+      CASE
+        WHEN lk.status = 'disabled' THEN 'disabled'
+        WHEN lk.expires_at IS NOT NULL AND lk.expires_at != '' AND lk.expires_at <= ?1 THEN 'expired'
+        ELSE 'active'
+      END AS effective_status,
+      (SELECT COUNT(*) FROM license_devices ld WHERE ld.license_id = lk.id) AS device_count
+    FROM license_keys lk
+    ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+    ORDER BY lk.id DESC
+    LIMIT ?${binds.length}
+  `;
+  const result = await db.prepare(sql).bind(...binds).all();
+  const rows = Array.isArray(result.results) ? result.results : [];
+  return rows.map(rowToLicense);
+}
+__name(listLicenses, "listLicenses");
+async function getLicenseSummary(env) {
+  const db = requireDb(env);
+  const nowIso = currentIso();
+  const row = await db.prepare(
+    `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN status = 'disabled' THEN 1 ELSE 0 END) AS disabled,
+         SUM(CASE WHEN status != 'disabled' AND expires_at IS NOT NULL AND expires_at != '' AND expires_at <= ?1 THEN 1 ELSE 0 END) AS expired,
+         SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at = '' OR expires_at > ?1) THEN 1 ELSE 0 END) AS active
+       FROM license_keys`
+  ).bind(nowIso).first();
+  return {
+    total: Number(row?.total || 0),
+    active: Number(row?.active || 0),
+    disabled: Number(row?.disabled || 0),
+    expired: Number(row?.expired || 0)
+  };
+}
+__name(getLicenseSummary, "getLicenseSummary");
+async function updateLicense(env, input = {}) {
+  const id = parseInteger(input.id, 0);
+  if (!id) {
+    throw new Error("\u7F3A\u5C11\u5361\u5BC6 ID");
+  }
+  const current = await getLicenseRowById(env, id);
+  if (!current) {
+    throw new Error("\u5361\u5BC6\u4E0D\u5B58\u5728");
+  }
+  const nextStatus = String(input.status || current.status).trim().toLowerCase();
+  if (!["active", "disabled"].includes(nextStatus)) {
+    throw new Error("\u5361\u5BC6\u72B6\u6001\u65E0\u6548");
+  }
+  const maxDevices = Math.max(1, Math.min(20, parseInteger(input.maxDevices, current.max_devices)));
+  const note = String(input.note ?? current.note).trim().slice(0, 200);
+  const expiresAtInput = input.expiresAt;
+  let expiresAt = current.expires_at || "";
+  if (expiresAtInput === null || expiresAtInput === "") {
+    expiresAt = "";
+  } else if (expiresAtInput !== void 0) {
+    const parsedDate = new Date(String(expiresAtInput));
+    if (Number.isNaN(parsedDate.getTime())) {
+      throw new Error("\u8FC7\u671F\u65F6\u95F4\u683C\u5F0F\u65E0\u6548");
+    }
+    expiresAt = parsedDate.toISOString();
+  }
+  const db = requireDb(env);
+  const updatedAt = currentIso();
+  await db.prepare(
+    `UPDATE license_keys
+       SET status = ?1, note = ?2, max_devices = ?3, expires_at = ?4, updated_at = ?5
+       WHERE id = ?6`
+  ).bind(nextStatus, note, maxDevices, expiresAt, updatedAt, id).run();
+  return getLicenseRowById(env, id);
+}
+__name(updateLicense, "updateLicense");
+async function resetLicenseDevices(env, input = {}) {
+  const id = parseInteger(input.id, 0);
+  if (!id) {
+    throw new Error("\u7F3A\u5C11\u5361\u5BC6 ID");
+  }
+  const db = requireDb(env);
+  await db.prepare("DELETE FROM license_devices WHERE license_id = ?1").bind(id).run();
+  await insertLog(env, id, "reset_devices", "admin_reset", null);
+  return getLicenseRowById(env, id);
+}
+__name(resetLicenseDevices, "resetLicenseDevices");
+async function deleteLicense(env, input = {}) {
+  const id = parseInteger(input.id, 0);
+  if (!id) {
+    throw new Error("\u7F3A\u5C11\u5361\u5BC6 ID");
+  }
+  const db = requireDb(env);
+  await db.prepare("DELETE FROM license_devices WHERE license_id = ?1").bind(id).run();
+  await db.prepare("DELETE FROM license_logs WHERE license_id = ?1").bind(id).run();
+  await db.prepare("DELETE FROM license_keys WHERE id = ?1").bind(id).run();
+}
+__name(deleteLicense, "deleteLicense");
+
+// api/admin/[action].js
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=UTF-8",
+      "cache-control": "no-store"
+    }
+  });
+}
+__name(jsonResponse, "jsonResponse");
+async function requireAdmin(context) {
+  const session = await parseSession(context.request, context.env);
+  return session?.kind === "admin";
+}
+__name(requireAdmin, "requireAdmin");
+async function readJson(request) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!/application\/json/i.test(contentType)) {
+    return {};
+  }
+  return request.json();
+}
+__name(readJson, "readJson");
+async function onRequest(context) {
+  if (!await requireAdmin(context)) {
+    return jsonResponse(
+      {
+        success: false,
+        message: "\u8BF7\u5148\u767B\u5F55\u7BA1\u7406\u5458\u8D26\u53F7",
+        requiresAdminLogin: true
+      },
+      401
+    );
+  }
+  const action = context.params.action;
+  try {
+    if (context.request.method === "GET" && action === "licenses") {
+      const url = new URL(context.request.url);
+      const [summary, licenses] = await Promise.all([
+        getLicenseSummary(context.env),
+        listLicenses(context.env, {
+          status: url.searchParams.get("status") || "all",
+          search: url.searchParams.get("search") || "",
+          limit: url.searchParams.get("limit") || "100"
+        })
+      ]);
+      return jsonResponse({
+        success: true,
+        summary,
+        licenses
+      });
+    }
+    if (context.request.method !== "POST") {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Method Not Allowed"
+        },
+        405
+      );
+    }
+    const body = await readJson(context.request);
+    if (action === "generate") {
+      const result = await generateLicenses(context.env, body);
+      return jsonResponse({
+        success: true,
+        message: `\u5DF2\u751F\u6210 ${result.keys.length} \u4E2A\u5361\u5BC6`,
+        generated: result
+      });
+    }
+    if (action === "update") {
+      const license = await updateLicense(context.env, body);
+      return jsonResponse({
+        success: true,
+        message: "\u5361\u5BC6\u5DF2\u66F4\u65B0",
+        license
+      });
+    }
+    if (action === "reset_devices") {
+      const license = await resetLicenseDevices(context.env, body);
+      return jsonResponse({
+        success: true,
+        message: "\u8BBE\u5907\u7ED1\u5B9A\u5DF2\u91CD\u7F6E",
+        license
+      });
+    }
+    if (action === "delete") {
+      await deleteLicense(context.env, body);
+      return jsonResponse({
+        success: true,
+        message: "\u5361\u5BC6\u5DF2\u5220\u9664"
+      });
+    }
+    return jsonResponse(
+      {
+        success: false,
+        message: "\u4E0D\u652F\u6301\u7684\u7BA1\u7406\u52A8\u4F5C"
+      },
+      404
+    );
+  } catch (error) {
+    return jsonResponse(
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "\u7BA1\u7406\u5458\u63A5\u53E3\u8BF7\u6C42\u5931\u8D25"
+      },
+      500
+    );
+  }
+}
+__name(onRequest, "onRequest");
+
+// admin/login.js
+async function onRequest2(context) {
+  const { request, env } = context;
+  const config = getAuthConfig(env);
+  const url = new URL(request.url);
+  const nextPath = normalizeNextPath(url.searchParams.get("next") || "/admin/");
+  const session = await parseSession(request, env);
+  if (session?.kind === "admin") {
+    return redirectTo(nextPath);
+  }
+  if (request.method === "GET" || request.method === "HEAD") {
+    return renderAdminLoginPage({ nextPath });
+  }
+  if (request.method !== "POST") {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { "cache-control": "no-store" }
+    });
+  }
+  if (!config.adminPassword) {
+    return renderAdminLoginPage({
+      status: 500,
+      nextPath,
+      errorMessage: "\u7F3A\u5C11 ADMIN_PASSWORD\uFF0C\u8BF7\u5148\u5728\u73AF\u5883\u53D8\u91CF\u4E2D\u914D\u7F6E\u7BA1\u7406\u5458\u5BC6\u7801\u3002"
+    });
+  }
+  const formData = await request.formData();
+  const password = String(formData.get("secret") || "");
+  const submitNextPath = normalizeNextPath(formData.get("next") || "/admin/");
+  if (password !== config.adminPassword) {
+    return renderAdminLoginPage({
+      status: 401,
+      nextPath: submitNextPath,
+      errorMessage: "\u7BA1\u7406\u5458\u5BC6\u7801\u4E0D\u6B63\u786E\uFF0C\u8BF7\u91CD\u8BD5\u3002"
+    });
+  }
+  if (!config.sessionSecret) {
+    return renderAdminLoginPage({
+      status: 500,
+      nextPath: submitNextPath,
+      errorMessage: "\u7F3A\u5C11 AUTH_SESSION_SECRET\uFF0C\u8BF7\u5148\u5728\u73AF\u5883\u53D8\u91CF\u4E2D\u914D\u7F6E\u4F1A\u8BDD\u7B7E\u540D\u5BC6\u94A5\u3002"
+    });
+  }
+  const sessionCookie = await buildSessionCookie(env, {
+    kind: "admin",
+    exp: Date.now() + config.adminSessionHours * 60 * 60 * 1e3
+  });
+  return redirectTo(submitNextPath, {
+    cookies: [sessionCookie]
+  });
+}
+__name(onRequest2, "onRequest");
+
+// admin/logout.js
+function onRequest3(context) {
+  return redirectTo("/admin/login", {
+    cookies: [buildExpiredSessionCookie(context.env)]
+  });
+}
+__name(onRequest3, "onRequest");
+
+// _lib/upstream.js
+var SESSION_TTL_MS = 8 * 60 * 1e3;
+var JSON_HEADERS = {
+  "content-type": "application/json; charset=UTF-8",
+  "cache-control": "no-store"
+};
+var sessionCache = /* @__PURE__ */ new Map();
+function jsonResponse2(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: JSON_HEADERS
+  });
+}
+__name(jsonResponse2, "jsonResponse");
+function normalizeOrigin(rawValue) {
+  const source = String(rawValue || "").trim();
+  if (!source) {
+    throw new Error("\u672A\u914D\u7F6E\u76EE\u6807\u7AD9\u70B9\u5730\u5740");
+  }
+  const withProtocol = /^https?:\/\//i.test(source) ? source : `https://${source}`;
+  return new URL(withProtocol).origin;
+}
+__name(normalizeOrigin, "normalizeOrigin");
+function readConfig(env) {
+  const originValue = env.TARGET_ORIGIN || env.TARGET_HOST || env.UPSTREAM_ORIGIN || env.API_HOST;
+  const cdkeyValue = env.TARGET_CDKEY || env.ACCESS_PASSWORD || env.UPSTREAM_CDKEY;
+  if (!originValue || !cdkeyValue) {
+    throw new Error("\u7F3A\u5C11\u73AF\u5883\u53D8\u91CF\uFF1A\u8BF7\u8BBE\u7F6E TARGET_ORIGIN/TARGET_HOST \u548C TARGET_CDKEY/ACCESS_PASSWORD");
+  }
+  return {
+    origin: normalizeOrigin(originValue),
+    cdkey: String(cdkeyValue).trim()
+  };
+}
+__name(readConfig, "readConfig");
+function getCacheKey(config) {
+  return `${config.origin}::${config.cdkey}`;
+}
+__name(getCacheKey, "getCacheKey");
+function getCachedSession(config) {
+  const cached = sessionCache.get(getCacheKey(config));
+  if (!cached) return "";
+  if (cached.expiresAt <= Date.now()) {
+    sessionCache.delete(getCacheKey(config));
+    return "";
+  }
+  return cached.cookieHeader;
+}
+__name(getCachedSession, "getCachedSession");
+function setCachedSession(config, cookieHeader) {
+  if (!cookieHeader) return;
+  sessionCache.set(getCacheKey(config), {
+    cookieHeader,
+    expiresAt: Date.now() + SESSION_TTL_MS
+  });
+}
+__name(setCachedSession, "setCachedSession");
+function clearCachedSession(config) {
+  sessionCache.delete(getCacheKey(config));
+}
+__name(clearCachedSession, "clearCachedSession");
+function getSetCookieValues(headers) {
+  if (!headers) return [];
+  if (typeof headers.getSetCookie === "function") {
+    return headers.getSetCookie();
+  }
+  if (typeof headers.getAll === "function") {
+    try {
+      return headers.getAll("Set-Cookie");
+    } catch (error) {
+    }
+  }
+  const single = headers.get("Set-Cookie");
+  return single ? [single] : [];
+}
+__name(getSetCookieValues, "getSetCookieValues");
+function toCookieHeader(setCookieValues) {
+  return (setCookieValues || []).map((value) => String(value || "").split(";")[0].trim()).filter(Boolean).join("; ");
+}
+__name(toCookieHeader, "toCookieHeader");
+function mergeCookieHeaders(...headersList) {
+  const pairs = /* @__PURE__ */ new Map();
+  for (const header of headersList) {
+    if (!header) continue;
+    const items = String(header).split(";").map((item) => item.trim()).filter(Boolean);
+    for (const item of items) {
+      const eqIndex = item.indexOf("=");
+      if (eqIndex <= 0) continue;
+      const key = item.slice(0, eqIndex).trim();
+      const value = item.slice(eqIndex + 1).trim();
+      if (!key) continue;
+      pairs.set(key, value);
+    }
+  }
+  return Array.from(pairs.entries()).map(([key, value]) => `${key}=${value}`).join("; ");
+}
+__name(mergeCookieHeaders, "mergeCookieHeaders");
+function stripHtml(html) {
+  return String(html || "").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+__name(stripHtml, "stripHtml");
+function extractHtmlError(html) {
+  const errorMatch = String(html || "").match(/<div[^>]*class=["'][^"']*error[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+  if (errorMatch) {
+    return stripHtml(errorMatch[1]);
+  }
+  const text = stripHtml(html);
+  if (!text) return "";
+  return text.slice(0, 120);
+}
+__name(extractHtmlError, "extractHtmlError");
+function isLoginPage(html) {
+  const text = String(html || "");
+  return /name=["']access_password["']/i.test(text) || /卡密登录/.test(text) || /刷卡进入/.test(text);
+}
+__name(isLoginPage, "isLoginPage");
+function buildHtmlHeaders(origin, extras = {}) {
+  const headers = new Headers({
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9",
+    Referer: `${origin}/`,
+    ...extras
+  });
+  return headers;
+}
+__name(buildHtmlHeaders, "buildHtmlHeaders");
+async function loginToUpstream(env, options = {}) {
+  const config = readConfig(env);
+  if (!options.forceFresh) {
+    const cachedCookie = getCachedSession(config);
+    if (cachedCookie) {
+      return { config, cookieHeader: cachedCookie };
+    }
+  }
+  const bootstrapResponse = await fetch(`${config.origin}/`, {
+    method: "GET",
+    headers: buildHtmlHeaders(config.origin),
+    redirect: "follow"
+  });
+  const bootstrapCookie = toCookieHeader(getSetCookieValues(bootstrapResponse.headers));
+  const loginHeaders = buildHtmlHeaders(config.origin, {
+    "Content-Type": "application/x-www-form-urlencoded"
+  });
+  if (bootstrapCookie) {
+    loginHeaders.set("Cookie", bootstrapCookie);
+  }
+  const loginResponse = await fetch(`${config.origin}/`, {
+    method: "POST",
+    headers: loginHeaders,
+    body: new URLSearchParams({ access_password: config.cdkey }).toString(),
+    redirect: "manual"
+  });
+  const loginCookie = mergeCookieHeaders(
+    bootstrapCookie,
+    toCookieHeader(getSetCookieValues(loginResponse.headers))
+  );
+  if ([301, 302, 303, 307, 308].includes(loginResponse.status)) {
+    if (!loginCookie) {
+      throw new Error("\u4E0A\u6E38\u767B\u5F55\u6CA1\u6709\u8FD4\u56DE\u6709\u6548\u4F1A\u8BDD");
+    }
+    setCachedSession(config, loginCookie);
+    return { config, cookieHeader: loginCookie };
+  }
+  const loginHtml = await loginResponse.text();
+  if (!loginResponse.ok || isLoginPage(loginHtml)) {
+    throw new Error(extractHtmlError(loginHtml) || `\u4E0A\u6E38\u767B\u5F55\u5931\u8D25\uFF08${loginResponse.status}\uFF09`);
+  }
+  const effectiveCookie = loginCookie || bootstrapCookie;
+  if (!effectiveCookie) {
+    throw new Error("\u4E0A\u6E38\u767B\u5F55\u6210\u529F\u54CD\u5E94\u4E2D\u6CA1\u6709\u53D1\u73B0\u4F1A\u8BDD Cookie");
+  }
+  setCachedSession(config, effectiveCookie);
+  return { config, cookieHeader: effectiveCookie };
+}
+__name(loginToUpstream, "loginToUpstream");
+function buildProxyHeaders(request, origin, cookieHeader, hasBody) {
+  const headers = new Headers({
+    Accept: request.headers.get("accept") || "application/json, text/plain, */*",
+    "Accept-Language": request.headers.get("accept-language") || "zh-CN,zh;q=0.9",
+    Origin: origin,
+    Referer: `${origin}/`,
+    "X-Requested-With": "XMLHttpRequest"
+  });
+  if (cookieHeader) {
+    headers.set("Cookie", cookieHeader);
+  }
+  if (hasBody) {
+    const contentType = request.headers.get("content-type");
+    if (contentType) {
+      headers.set("Content-Type", contentType);
+    }
+  }
+  return headers;
+}
+__name(buildProxyHeaders, "buildProxyHeaders");
+async function inspectUpstreamResponse(response) {
+  const contentType = response.headers.get("content-type") || "";
+  if (response.status === 401 || [301, 302, 303, 307, 308].includes(response.status)) {
+    return {
+      requiresRelogin: true,
+      contentType
+    };
+  }
+  if (/text\/html/i.test(contentType)) {
+    const bodyText = await response.text();
+    return {
+      requiresRelogin: isLoginPage(bodyText),
+      bodyText,
+      contentType
+    };
+  }
+  return {
+    requiresRelogin: false,
+    contentType
+  };
+}
+__name(inspectUpstreamResponse, "inspectUpstreamResponse");
+async function finalizeUpstreamResponse(response, inspection) {
+  const contentType = inspection.contentType || response.headers.get("content-type") || "";
+  const bodyText = typeof inspection.bodyText === "string" ? inspection.bodyText : await response.text();
+  if (!/application\/json/i.test(contentType)) {
+    const status = response.ok ? 502 : response.status;
+    return jsonResponse2(
+      {
+        success: false,
+        message: extractHtmlError(bodyText) || `\u4E0A\u6E38\u8FD4\u56DE\u4E86\u975E JSON \u6570\u636E\uFF08${response.status}\uFF09`
+      },
+      status
+    );
+  }
+  return new Response(bodyText, {
+    status: response.status,
+    headers: {
+      "content-type": contentType,
+      "cache-control": "no-store"
+    }
+  });
+}
+__name(finalizeUpstreamResponse, "finalizeUpstreamResponse");
+async function proxyPhpRequest(context, options) {
+  try {
+    const { request, env } = context;
+    const requestUrl = new URL(request.url);
+    const method = request.method.toUpperCase();
+    const search = new URLSearchParams(requestUrl.search);
+    if (options.action) {
+      search.set("action", options.action);
+    }
+    const bodyBytes = method === "GET" || method === "HEAD" ? null : await request.arrayBuffer();
+    async function send(forceFresh = false) {
+      const { config, cookieHeader } = await loginToUpstream(env, { forceFresh });
+      const upstreamUrl = new URL(options.endpoint, `${config.origin}/`);
+      upstreamUrl.search = search.toString();
+      const response = await fetch(upstreamUrl, {
+        method,
+        headers: buildProxyHeaders(request, config.origin, cookieHeader, bodyBytes !== null),
+        body: bodyBytes === null ? void 0 : bodyBytes.slice(0),
+        redirect: "manual"
+      });
+      return {
+        config,
+        response,
+        inspection: await inspectUpstreamResponse(response)
+      };
+    }
+    __name(send, "send");
+    let result = await send(false);
+    if (result.inspection.requiresRelogin) {
+      clearCachedSession(result.config);
+      result = await send(true);
+      if (result.inspection.requiresRelogin) {
+        return jsonResponse2(
+          {
+            success: false,
+            message: "\u4E0A\u6E38\u767B\u5F55\u6210\u529F\u540E\u4ECD\u672A\u5EFA\u7ACB\u6709\u6548\u4F1A\u8BDD"
+          },
+          502
+        );
+      }
+    }
+    return finalizeUpstreamResponse(result.response, result.inspection);
+  } catch (error) {
+    return jsonResponse2(
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "\u4EE3\u7406\u8BF7\u6C42\u5931\u8D25"
+      },
+      502
+    );
+  }
+}
+__name(proxyPhpRequest, "proxyPhpRequest");
+
+// api/[action].js
+var ALLOWED_ACTIONS = /* @__PURE__ */ new Set([
+  "get_data",
+  "rerun",
+  "cancel_account",
+  "delete_account_single",
+  "reset_all_failed",
+  "delete_all",
+  "import_accounts"
+]);
+async function onRequest4(context) {
+  const action = context.params.action;
+  if (!ALLOWED_ACTIONS.has(action)) {
+    return jsonResponse2(
+      {
+        success: false,
+        message: "\u4E0D\u652F\u6301\u7684\u63A5\u53E3\u52A8\u4F5C"
+      },
+      404
+    );
+  }
+  return proxyPhpRequest(context, {
+    endpoint: "api.php",
+    action
+  });
+}
+__name(onRequest4, "onRequest");
+
+// export.js
+var ALLOWED_TYPES = /* @__PURE__ */ new Set(["success", "failed"]);
+async function onRequest5(context) {
+  const type = new URL(context.request.url).searchParams.get("type");
+  if (!ALLOWED_TYPES.has(type)) {
+    return jsonResponse2(
+      {
+        success: false,
+        message: "\u5BFC\u51FA\u7C7B\u578B\u65E0\u6548"
+      },
+      400
+    );
+  }
+  return proxyPhpRequest(context, {
+    endpoint: "export.php"
+  });
+}
+__name(onRequest5, "onRequest");
+
+// login.js
+async function onRequest6(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const nextPath = normalizeNextPath(url.searchParams.get("next"));
+  const session = await parseSession(request, env);
+  if (session?.kind === "admin") {
+    return redirectTo(nextPath === "/admin/" ? nextPath : "/");
+  }
+  if (session?.kind === "license") {
+    const check = await verifyLicenseSession(env, session, request);
+    if (check.ok) {
+      return redirectTo(nextPath);
+    }
+  }
+  let deviceId = readClientDeviceId(request, env);
+  let deviceCookie = "";
+  if (!deviceId) {
+    deviceId = createDeviceId();
+    deviceCookie = buildDeviceCookie(env, deviceId);
+  }
+  if (request.method === "GET" || request.method === "HEAD") {
+    return renderBuyerLoginPage({
+      nextPath,
+      cookies: [deviceCookie]
+    });
+  }
+  if (request.method !== "POST") {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { "cache-control": "no-store" }
+    });
+  }
+  const formData = await request.formData();
+  const licenseKey = String(formData.get("secret") || "");
+  const submitNextPath = normalizeNextPath(formData.get("next"));
+  const loginResult = await loginWithLicenseKey(env, licenseKey, deviceId, request);
+  if (!loginResult.ok) {
+    return renderBuyerLoginPage({
+      status: 401,
+      nextPath: submitNextPath,
+      errorMessage: loginResult.message,
+      cookies: [deviceCookie]
+    });
+  }
+  const config = getAuthConfig(env);
+  if (!config.sessionSecret) {
+    return renderBuyerLoginPage({
+      status: 500,
+      nextPath: submitNextPath,
+      errorMessage: "\u7F3A\u5C11 AUTH_SESSION_SECRET\uFF0C\u8BF7\u5148\u5728\u73AF\u5883\u53D8\u91CF\u4E2D\u914D\u7F6E\u4F1A\u8BDD\u7B7E\u540D\u5BC6\u94A5\u3002",
+      cookies: [deviceCookie]
+    });
+  }
+  const sessionCookie = await buildSessionCookie(env, {
+    kind: "license",
+    licenseId: loginResult.license.id,
+    deviceId,
+    exp: Date.now() + config.licenseSessionHours * 60 * 60 * 1e3
+  });
+  return redirectTo(submitNextPath, {
+    cookies: [sessionCookie, deviceCookie]
+  });
+}
+__name(onRequest6, "onRequest");
+
+// logout.js
+function onRequest7(context) {
+  return redirectTo("/login", {
+    cookies: [buildExpiredSessionCookie(context.env)]
+  });
+}
+__name(onRequest7, "onRequest");
+
+// _middleware.js
+function withExpiredSessionCookie(response, env) {
+  const headers = new Headers(response.headers);
+  headers.append("Set-Cookie", buildExpiredSessionCookie(env));
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+__name(withExpiredSessionCookie, "withExpiredSessionCookie");
+async function onRequest8(context) {
+  const pathname = new URL(context.request.url).pathname;
+  const scope = getRouteScope(pathname);
+  if (scope === "public") {
+    return context.next();
+  }
+  const session = await parseSession(context.request, context.env);
+  if (!session) {
+    return buildAccessDeniedResponse(context.request, { scope });
+  }
+  if (scope === "admin") {
+    if (session.kind === "admin") {
+      return context.next();
+    }
+    return withExpiredSessionCookie(buildAccessDeniedResponse(context.request, { scope }), context.env);
+  }
+  if (session.kind === "admin") {
+    return context.next();
+  }
+  if (session.kind !== "license") {
+    return withExpiredSessionCookie(buildAccessDeniedResponse(context.request, { scope }), context.env);
+  }
+  const deviceId = readClientDeviceId(context.request, context.env);
+  if (!deviceId || deviceId !== session.deviceId) {
+    return withExpiredSessionCookie(buildAccessDeniedResponse(context.request, { scope }), context.env);
+  }
+  const licenseCheck = await verifyLicenseSession(context.env, session, context.request);
+  if (!licenseCheck.ok) {
+    return withExpiredSessionCookie(buildAccessDeniedResponse(context.request, { scope }), context.env);
+  }
+  return context.next();
+}
+__name(onRequest8, "onRequest");
+
+// ../.wrangler/tmp/pages-Dleh4V/functionsRoutes-0.2661915259823917.mjs
+var routes = [
+  {
+    routePath: "/api/admin/:action",
+    mountPath: "/api/admin",
+    method: "",
+    middlewares: [],
+    modules: [onRequest]
+  },
+  {
+    routePath: "/admin/login",
+    mountPath: "/admin",
+    method: "",
+    middlewares: [],
+    modules: [onRequest2]
+  },
+  {
+    routePath: "/admin/logout",
+    mountPath: "/admin",
+    method: "",
+    middlewares: [],
+    modules: [onRequest3]
+  },
+  {
+    routePath: "/api/:action",
+    mountPath: "/api",
+    method: "",
+    middlewares: [],
+    modules: [onRequest4]
+  },
+  {
+    routePath: "/export",
+    mountPath: "/",
+    method: "",
+    middlewares: [],
+    modules: [onRequest5]
+  },
+  {
+    routePath: "/login",
+    mountPath: "/",
+    method: "",
+    middlewares: [],
+    modules: [onRequest6]
+  },
+  {
+    routePath: "/logout",
+    mountPath: "/",
+    method: "",
+    middlewares: [],
+    modules: [onRequest7]
+  },
+  {
+    routePath: "/",
+    mountPath: "/",
+    method: "",
+    middlewares: [onRequest8],
+    modules: []
+  }
+];
+
+// ../../../AppData/Roaming/npm/node_modules/wrangler/node_modules/path-to-regexp/dist.es2015/index.js
+function lexer(str) {
+  var tokens = [];
+  var i = 0;
+  while (i < str.length) {
+    var char = str[i];
+    if (char === "*" || char === "+" || char === "?") {
+      tokens.push({ type: "MODIFIER", index: i, value: str[i++] });
+      continue;
+    }
+    if (char === "\\") {
+      tokens.push({ type: "ESCAPED_CHAR", index: i++, value: str[i++] });
+      continue;
+    }
+    if (char === "{") {
+      tokens.push({ type: "OPEN", index: i, value: str[i++] });
+      continue;
+    }
+    if (char === "}") {
+      tokens.push({ type: "CLOSE", index: i, value: str[i++] });
+      continue;
+    }
+    if (char === ":") {
+      var name = "";
+      var j = i + 1;
+      while (j < str.length) {
+        var code = str.charCodeAt(j);
+        if (
+          // `0-9`
+          code >= 48 && code <= 57 || // `A-Z`
+          code >= 65 && code <= 90 || // `a-z`
+          code >= 97 && code <= 122 || // `_`
+          code === 95
+        ) {
+          name += str[j++];
+          continue;
+        }
+        break;
+      }
+      if (!name)
+        throw new TypeError("Missing parameter name at ".concat(i));
+      tokens.push({ type: "NAME", index: i, value: name });
+      i = j;
+      continue;
+    }
+    if (char === "(") {
+      var count = 1;
+      var pattern = "";
+      var j = i + 1;
+      if (str[j] === "?") {
+        throw new TypeError('Pattern cannot start with "?" at '.concat(j));
+      }
+      while (j < str.length) {
+        if (str[j] === "\\") {
+          pattern += str[j++] + str[j++];
+          continue;
+        }
+        if (str[j] === ")") {
+          count--;
+          if (count === 0) {
+            j++;
+            break;
+          }
+        } else if (str[j] === "(") {
+          count++;
+          if (str[j + 1] !== "?") {
+            throw new TypeError("Capturing groups are not allowed at ".concat(j));
+          }
+        }
+        pattern += str[j++];
+      }
+      if (count)
+        throw new TypeError("Unbalanced pattern at ".concat(i));
+      if (!pattern)
+        throw new TypeError("Missing pattern at ".concat(i));
+      tokens.push({ type: "PATTERN", index: i, value: pattern });
+      i = j;
+      continue;
+    }
+    tokens.push({ type: "CHAR", index: i, value: str[i++] });
+  }
+  tokens.push({ type: "END", index: i, value: "" });
+  return tokens;
+}
+__name(lexer, "lexer");
+function parse(str, options) {
+  if (options === void 0) {
+    options = {};
+  }
+  var tokens = lexer(str);
+  var _a = options.prefixes, prefixes = _a === void 0 ? "./" : _a, _b = options.delimiter, delimiter = _b === void 0 ? "/#?" : _b;
+  var result = [];
+  var key = 0;
+  var i = 0;
+  var path = "";
+  var tryConsume = /* @__PURE__ */ __name(function(type) {
+    if (i < tokens.length && tokens[i].type === type)
+      return tokens[i++].value;
+  }, "tryConsume");
+  var mustConsume = /* @__PURE__ */ __name(function(type) {
+    var value2 = tryConsume(type);
+    if (value2 !== void 0)
+      return value2;
+    var _a2 = tokens[i], nextType = _a2.type, index = _a2.index;
+    throw new TypeError("Unexpected ".concat(nextType, " at ").concat(index, ", expected ").concat(type));
+  }, "mustConsume");
+  var consumeText = /* @__PURE__ */ __name(function() {
+    var result2 = "";
+    var value2;
+    while (value2 = tryConsume("CHAR") || tryConsume("ESCAPED_CHAR")) {
+      result2 += value2;
+    }
+    return result2;
+  }, "consumeText");
+  var isSafe = /* @__PURE__ */ __name(function(value2) {
+    for (var _i = 0, delimiter_1 = delimiter; _i < delimiter_1.length; _i++) {
+      var char2 = delimiter_1[_i];
+      if (value2.indexOf(char2) > -1)
+        return true;
+    }
+    return false;
+  }, "isSafe");
+  var safePattern = /* @__PURE__ */ __name(function(prefix2) {
+    var prev = result[result.length - 1];
+    var prevText = prefix2 || (prev && typeof prev === "string" ? prev : "");
+    if (prev && !prevText) {
+      throw new TypeError('Must have text between two parameters, missing text after "'.concat(prev.name, '"'));
+    }
+    if (!prevText || isSafe(prevText))
+      return "[^".concat(escapeString(delimiter), "]+?");
+    return "(?:(?!".concat(escapeString(prevText), ")[^").concat(escapeString(delimiter), "])+?");
+  }, "safePattern");
+  while (i < tokens.length) {
+    var char = tryConsume("CHAR");
+    var name = tryConsume("NAME");
+    var pattern = tryConsume("PATTERN");
+    if (name || pattern) {
+      var prefix = char || "";
+      if (prefixes.indexOf(prefix) === -1) {
+        path += prefix;
+        prefix = "";
+      }
+      if (path) {
+        result.push(path);
+        path = "";
+      }
+      result.push({
+        name: name || key++,
+        prefix,
+        suffix: "",
+        pattern: pattern || safePattern(prefix),
+        modifier: tryConsume("MODIFIER") || ""
+      });
+      continue;
+    }
+    var value = char || tryConsume("ESCAPED_CHAR");
+    if (value) {
+      path += value;
+      continue;
+    }
+    if (path) {
+      result.push(path);
+      path = "";
+    }
+    var open = tryConsume("OPEN");
+    if (open) {
+      var prefix = consumeText();
+      var name_1 = tryConsume("NAME") || "";
+      var pattern_1 = tryConsume("PATTERN") || "";
+      var suffix = consumeText();
+      mustConsume("CLOSE");
+      result.push({
+        name: name_1 || (pattern_1 ? key++ : ""),
+        pattern: name_1 && !pattern_1 ? safePattern(prefix) : pattern_1,
+        prefix,
+        suffix,
+        modifier: tryConsume("MODIFIER") || ""
+      });
+      continue;
+    }
+    mustConsume("END");
+  }
+  return result;
+}
+__name(parse, "parse");
+function match(str, options) {
+  var keys = [];
+  var re = pathToRegexp(str, keys, options);
+  return regexpToFunction(re, keys, options);
+}
+__name(match, "match");
+function regexpToFunction(re, keys, options) {
+  if (options === void 0) {
+    options = {};
+  }
+  var _a = options.decode, decode = _a === void 0 ? function(x) {
+    return x;
+  } : _a;
+  return function(pathname) {
+    var m = re.exec(pathname);
+    if (!m)
+      return false;
+    var path = m[0], index = m.index;
+    var params = /* @__PURE__ */ Object.create(null);
+    var _loop_1 = /* @__PURE__ */ __name(function(i2) {
+      if (m[i2] === void 0)
+        return "continue";
+      var key = keys[i2 - 1];
+      if (key.modifier === "*" || key.modifier === "+") {
+        params[key.name] = m[i2].split(key.prefix + key.suffix).map(function(value) {
+          return decode(value, key);
+        });
+      } else {
+        params[key.name] = decode(m[i2], key);
+      }
+    }, "_loop_1");
+    for (var i = 1; i < m.length; i++) {
+      _loop_1(i);
+    }
+    return { path, index, params };
+  };
+}
+__name(regexpToFunction, "regexpToFunction");
+function escapeString(str) {
+  return str.replace(/([.+*?=^!:${}()[\]|/\\])/g, "\\$1");
+}
+__name(escapeString, "escapeString");
+function flags(options) {
+  return options && options.sensitive ? "" : "i";
+}
+__name(flags, "flags");
+function regexpToRegexp(path, keys) {
+  if (!keys)
+    return path;
+  var groupsRegex = /\((?:\?<(.*?)>)?(?!\?)/g;
+  var index = 0;
+  var execResult = groupsRegex.exec(path.source);
+  while (execResult) {
+    keys.push({
+      // Use parenthesized substring match if available, index otherwise
+      name: execResult[1] || index++,
+      prefix: "",
+      suffix: "",
+      modifier: "",
+      pattern: ""
+    });
+    execResult = groupsRegex.exec(path.source);
+  }
+  return path;
+}
+__name(regexpToRegexp, "regexpToRegexp");
+function arrayToRegexp(paths, keys, options) {
+  var parts = paths.map(function(path) {
+    return pathToRegexp(path, keys, options).source;
+  });
+  return new RegExp("(?:".concat(parts.join("|"), ")"), flags(options));
+}
+__name(arrayToRegexp, "arrayToRegexp");
+function stringToRegexp(path, keys, options) {
+  return tokensToRegexp(parse(path, options), keys, options);
+}
+__name(stringToRegexp, "stringToRegexp");
+function tokensToRegexp(tokens, keys, options) {
+  if (options === void 0) {
+    options = {};
+  }
+  var _a = options.strict, strict = _a === void 0 ? false : _a, _b = options.start, start = _b === void 0 ? true : _b, _c = options.end, end = _c === void 0 ? true : _c, _d = options.encode, encode = _d === void 0 ? function(x) {
+    return x;
+  } : _d, _e = options.delimiter, delimiter = _e === void 0 ? "/#?" : _e, _f = options.endsWith, endsWith = _f === void 0 ? "" : _f;
+  var endsWithRe = "[".concat(escapeString(endsWith), "]|$");
+  var delimiterRe = "[".concat(escapeString(delimiter), "]");
+  var route = start ? "^" : "";
+  for (var _i = 0, tokens_1 = tokens; _i < tokens_1.length; _i++) {
+    var token = tokens_1[_i];
+    if (typeof token === "string") {
+      route += escapeString(encode(token));
+    } else {
+      var prefix = escapeString(encode(token.prefix));
+      var suffix = escapeString(encode(token.suffix));
+      if (token.pattern) {
+        if (keys)
+          keys.push(token);
+        if (prefix || suffix) {
+          if (token.modifier === "+" || token.modifier === "*") {
+            var mod = token.modifier === "*" ? "?" : "";
+            route += "(?:".concat(prefix, "((?:").concat(token.pattern, ")(?:").concat(suffix).concat(prefix, "(?:").concat(token.pattern, "))*)").concat(suffix, ")").concat(mod);
+          } else {
+            route += "(?:".concat(prefix, "(").concat(token.pattern, ")").concat(suffix, ")").concat(token.modifier);
+          }
+        } else {
+          if (token.modifier === "+" || token.modifier === "*") {
+            throw new TypeError('Can not repeat "'.concat(token.name, '" without a prefix and suffix'));
+          }
+          route += "(".concat(token.pattern, ")").concat(token.modifier);
+        }
+      } else {
+        route += "(?:".concat(prefix).concat(suffix, ")").concat(token.modifier);
+      }
+    }
+  }
+  if (end) {
+    if (!strict)
+      route += "".concat(delimiterRe, "?");
+    route += !options.endsWith ? "$" : "(?=".concat(endsWithRe, ")");
+  } else {
+    var endToken = tokens[tokens.length - 1];
+    var isEndDelimited = typeof endToken === "string" ? delimiterRe.indexOf(endToken[endToken.length - 1]) > -1 : endToken === void 0;
+    if (!strict) {
+      route += "(?:".concat(delimiterRe, "(?=").concat(endsWithRe, "))?");
+    }
+    if (!isEndDelimited) {
+      route += "(?=".concat(delimiterRe, "|").concat(endsWithRe, ")");
+    }
+  }
+  return new RegExp(route, flags(options));
+}
+__name(tokensToRegexp, "tokensToRegexp");
+function pathToRegexp(path, keys, options) {
+  if (path instanceof RegExp)
+    return regexpToRegexp(path, keys);
+  if (Array.isArray(path))
+    return arrayToRegexp(path, keys, options);
+  return stringToRegexp(path, keys, options);
+}
+__name(pathToRegexp, "pathToRegexp");
+
+// ../../../AppData/Roaming/npm/node_modules/wrangler/templates/pages-template-worker.ts
+var escapeRegex = /[.+?^${}()|[\]\\]/g;
+function* executeRequest(request) {
+  const requestPath = new URL(request.url).pathname;
+  for (const route of [...routes].reverse()) {
+    if (route.method && route.method !== request.method) {
+      continue;
+    }
+    const routeMatcher = match(route.routePath.replace(escapeRegex, "\\$&"), {
+      end: false
+    });
+    const mountMatcher = match(route.mountPath.replace(escapeRegex, "\\$&"), {
+      end: false
+    });
+    const matchResult = routeMatcher(requestPath);
+    const mountMatchResult = mountMatcher(requestPath);
+    if (matchResult && mountMatchResult) {
+      for (const handler of route.middlewares.flat()) {
+        yield {
+          handler,
+          params: matchResult.params,
+          path: mountMatchResult.path
+        };
+      }
+    }
+  }
+  for (const route of routes) {
+    if (route.method && route.method !== request.method) {
+      continue;
+    }
+    const routeMatcher = match(route.routePath.replace(escapeRegex, "\\$&"), {
+      end: true
+    });
+    const mountMatcher = match(route.mountPath.replace(escapeRegex, "\\$&"), {
+      end: false
+    });
+    const matchResult = routeMatcher(requestPath);
+    const mountMatchResult = mountMatcher(requestPath);
+    if (matchResult && mountMatchResult && route.modules.length) {
+      for (const handler of route.modules.flat()) {
+        yield {
+          handler,
+          params: matchResult.params,
+          path: matchResult.path
+        };
+      }
+      break;
+    }
+  }
+}
+__name(executeRequest, "executeRequest");
+var pages_template_worker_default = {
+  async fetch(originalRequest, env, workerContext) {
+    let request = originalRequest;
+    const handlerIterator = executeRequest(request);
+    let data = {};
+    let isFailOpen = false;
+    const next = /* @__PURE__ */ __name(async (input, init) => {
+      if (input !== void 0) {
+        let url = input;
+        if (typeof input === "string") {
+          url = new URL(input, request.url).toString();
+        }
+        request = new Request(url, init);
+      }
+      const result = handlerIterator.next();
+      if (result.done === false) {
+        const { handler, params, path } = result.value;
+        const context = {
+          request: new Request(request.clone()),
+          functionPath: path,
+          next,
+          params,
+          get data() {
+            return data;
+          },
+          set data(value) {
+            if (typeof value !== "object" || value === null) {
+              throw new Error("context.data must be an object");
+            }
+            data = value;
+          },
+          env,
+          waitUntil: workerContext.waitUntil.bind(workerContext),
+          passThroughOnException: /* @__PURE__ */ __name(() => {
+            isFailOpen = true;
+          }, "passThroughOnException")
+        };
+        const response = await handler(context);
+        if (!(response instanceof Response)) {
+          throw new Error("Your Pages function should return a Response");
+        }
+        return cloneResponse(response);
+      } else if ("ASSETS") {
+        const response = await env["ASSETS"].fetch(request);
+        return cloneResponse(response);
+      } else {
+        const response = await fetch(request);
+        return cloneResponse(response);
+      }
+    }, "next");
+    try {
+      return await next();
+    } catch (error) {
+      if (isFailOpen) {
+        const response = await env["ASSETS"].fetch(request);
+        return cloneResponse(response);
+      }
+      throw error;
+    }
+  }
+};
+var cloneResponse = /* @__PURE__ */ __name((response) => (
+  // https://fetch.spec.whatwg.org/#null-body-status
+  new Response(
+    [101, 204, 205, 304].includes(response.status) ? null : response.body,
+    response
+  )
+), "cloneResponse");
+export {
+  pages_template_worker_default as default
+};
+
+------formdata-undici-040147995045--

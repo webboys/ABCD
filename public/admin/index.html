@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>卡密管理台</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f5f0e8;
+      --panel: rgba(255, 255, 255, 0.88);
+      --line: #e7dbc9;
+      --line-strong: #d8c7ae;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #0f766e;
+      --primary-2: #14b8a6;
+      --accent: #ea580c;
+      --danger: #dc2626;
+      --shadow: 0 12px 28px rgba(30, 41, 59, 0.12);
+      --radius: 18px;
+      --font-ui: "Manrope", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-title: "Playfair Display", "Times New Roman", serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      color: var(--text);
+      font-family: var(--font-ui);
+      background:
+        radial-gradient(circle at 10% 10%, rgba(15, 118, 110, 0.14), transparent 30%),
+        radial-gradient(circle at 86% 12%, rgba(234, 88, 12, 0.12), transparent 30%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.36)),
+        var(--bg);
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.4;
+      background-image:
+        linear-gradient(rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .app {
+      position: relative;
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 1.25rem;
+    }
+
+    .topbar, .card {
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      box-shadow: var(--shadow);
+    }
+
+    .topbar {
+      display: flex;
+      gap: 1rem;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      padding: 1.1rem 1.2rem;
+    }
+
+    .brand {
+      display: flex;
+      gap: 0.9rem;
+      align-items: center;
+    }
+
+    .brand-mark {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 800;
+      background: linear-gradient(145deg, var(--primary), var(--accent));
+      box-shadow: 0 8px 20px rgba(15, 118, 110, 0.22);
+    }
+
+    .brand h1 {
+      font-size: 1.34rem;
+      line-height: 1.15;
+      font-family: var(--font-title);
+    }
+
+    .brand p {
+      margin-top: 0.24rem;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      padding: 0.24rem 0.62rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .chip.active { color: #065f46; background: #d1fae5; border-color: #6ee7b7; }
+    .chip.disabled { color: #991b1b; background: #fee2e2; border-color: #fca5a5; }
+    .chip.expired { color: #92400e; background: #fef3c7; border-color: #fcd34d; }
+
+    .btn {
+      border: 0;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.38rem;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 0.52rem 0.8rem;
+      transition: transform 0.15s ease, filter 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.04);
+    }
+
+    .btn-primary {
+      background: linear-gradient(145deg, var(--primary), var(--primary-2));
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #93c5fd;
+    }
+
+    .btn-warning {
+      background: #fff7ed;
+      color: #9a3412;
+      border: 1px solid #fdba74;
+    }
+
+    .btn-danger {
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+    }
+
+    .stats-grid {
+      margin-top: 0.95rem;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(170px, 1fr));
+      gap: 0.8rem;
+    }
+
+    .stat {
+      padding: 0.95rem 1rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat::after {
+      content: "";
+      position: absolute;
+      right: -22px;
+      top: -20px;
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    .stat-total::after { background: #cbd5e1; }
+    .stat-active::after { background: #86efac; }
+    .stat-disabled::after { background: #fca5a5; }
+    .stat-expired::after { background: #fcd34d; }
+
+    .stat-label {
+      font-size: 0.79rem;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .stat-value {
+      margin-top: 0.36rem;
+      font-size: 2.05rem;
+      line-height: 1.1;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .layout {
+      margin-top: 0.9rem;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 0.85rem;
+    }
+
+    .card {
+      padding: 1rem;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      margin-bottom: 0.7rem;
+    }
+
+    .field {
+      margin-bottom: 0.72rem;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 0.34rem;
+      font-size: 0.8rem;
+      color: #475569;
+      font-weight: 700;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #d8c9b2;
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 0.9rem;
+      padding: 0.72rem 0.78rem;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.15);
+    }
+
+    textarea {
+      min-height: 190px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      line-height: 1.5;
+    }
+
+    .row {
+      display: flex;
+      gap: 0.7rem;
+    }
+
+    .row > * {
+      flex: 1;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      margin-bottom: 0.85rem;
+      flex-wrap: wrap;
+    }
+
+    .filters {
+      display: flex;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .filters .field {
+      margin-bottom: 0;
+      min-width: 140px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 16px;
+      border: 1px solid #f0e8dd;
+      background: #fff;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 980px;
+    }
+
+    th, td {
+      border-bottom: 1px solid #f0e8dd;
+      text-align: left;
+      padding: 0.86rem 0.92rem;
+      font-size: 0.84rem;
+      vertical-align: middle;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: #faf5ed;
+      color: #8b7355;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      font-size: 0.74rem;
+    }
+
+    tbody tr:nth-child(2n) {
+      background: #fdfbf7;
+    }
+
+    tbody tr:hover {
+      background: #f7fbfa;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #64748b;
+      font-size: 0.8rem;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .toast-wrap {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-width: min(360px, calc(100vw - 32px));
+    }
+
+    .toast {
+      border-radius: 12px;
+      padding: 0.64rem 0.78rem;
+      color: #fff;
+      font-size: 0.86rem;
+      line-height: 1.35;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.23);
+      transform: translateX(120%);
+      opacity: 0;
+      transition: transform 0.23s ease, opacity 0.23s ease;
+    }
+
+    .toast.show {
+      transform: translateX(0);
+      opacity: 1;
+    }
+
+    .toast.success { background: rgba(22, 163, 74, 0.95); }
+    .toast.error { background: rgba(220, 38, 38, 0.95); }
+    .toast.info { background: rgba(14, 116, 144, 0.95); }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background: rgba(15, 23, 42, 0.58);
+      z-index: 30;
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-card {
+      width: min(540px, 100%);
+      border-radius: 16px;
+      border: 1px solid var(--line-strong);
+      background: #fffaf2;
+      box-shadow: 0 25px 56px rgba(0, 0, 0, 0.3);
+      padding: 1rem;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.48rem;
+      margin-top: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 1080px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(160px, 1fr));
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .app {
+        padding: 0.8rem;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .row {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">K</div>
+        <div>
+          <h1>卡密管理台</h1>
+          <p>生成、筛选、禁用与重置买家卡密</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="btn btn-secondary" href="/">买家主页</a>
+        <button class="btn btn-secondary" onclick="loadLicenses()">刷新列表</button>
+        <a class="btn btn-warning" href="/admin/logout">退出管理</a>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <article class="card stat stat-total">
+        <div class="stat-label">总卡密</div>
+        <div id="stat-total" class="stat-value">0</div>
+      </article>
+      <article class="card stat stat-active">
+        <div class="stat-label">有效</div>
+        <div id="stat-active" class="stat-value">0</div>
+      </article>
+      <article class="card stat stat-disabled">
+        <div class="stat-label">已禁用</div>
+        <div id="stat-disabled" class="stat-value">0</div>
+      </article>
+      <article class="card stat stat-expired">
+        <div class="stat-label">已过期</div>
+        <div id="stat-expired" class="stat-value">0</div>
+      </article>
+    </section>
+
+    <section class="layout">
+      <article class="card">
+        <h2>批量生成卡密</h2>
+        <div class="field">
+          <label for="input-prefix">前缀</label>
+          <input id="input-prefix" type="text" value="PLANT" maxlength="8">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="input-quantity">数量</label>
+            <input id="input-quantity" type="number" min="1" max="200" value="10">
+          </div>
+          <div class="field">
+            <label for="input-max-devices">设备上限</label>
+            <input id="input-max-devices" type="number" min="1" max="20" value="1">
+          </div>
+        </div>
+        <div class="field">
+          <label for="input-validity-days">有效天数</label>
+          <input id="input-validity-days" type="number" min="0" max="3650" value="30">
+        </div>
+        <div class="field">
+          <label for="input-note">备注</label>
+          <input id="input-note" type="text" placeholder="例如：3月代理套餐 / 某个渠道">
+        </div>
+        <button class="btn btn-primary" style="width:100%" onclick="generateLicenses()">生成卡密</button>
+
+        <div class="field" style="margin-top:0.9rem">
+          <label for="generated-output">本次生成结果</label>
+          <textarea id="generated-output" placeholder="新生成的卡密会显示在这里，仅此一次，请及时复制保存。"></textarea>
+        </div>
+        <button class="btn btn-secondary" style="width:100%" onclick="copyGenerated()">复制本次结果</button>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>卡密列表</h2>
+          <div class="filters">
+            <div class="field">
+              <label for="filter-status">状态</label>
+              <select id="filter-status" onchange="loadLicenses()">
+                <option value="all">全部</option>
+                <option value="active">有效</option>
+                <option value="disabled">已禁用</option>
+                <option value="expired">已过期</option>
+              </select>
+            </div>
+            <div class="field" style="min-width:220px">
+              <label for="filter-search">搜索</label>
+              <input id="filter-search" type="text" placeholder="按备注、预览或 ID 搜索" onkeydown="if(event.key==='Enter') loadLicenses()">
+            </div>
+            <button class="btn btn-secondary" onclick="loadLicenses()">查询</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>卡密预览</th>
+                <th>状态</th>
+                <th>设备</th>
+                <th>过期时间</th>
+                <th>备注</th>
+                <th>最近使用</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="table-body">
+              <tr>
+                <td colspan="8" style="padding:2rem;text-align:center;color:#64748b;">加载中...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </div>
+
+  <div id="edit-modal" class="modal" aria-hidden="true">
+    <div class="modal-card">
+      <h2 style="margin-bottom:0.8rem">编辑卡密</h2>
+      <div class="field">
+        <label for="edit-note">备注</label>
+        <input id="edit-note" type="text">
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="edit-status">状态</label>
+          <select id="edit-status">
+            <option value="active">有效</option>
+            <option value="disabled">已禁用</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="edit-max-devices">设备上限</label>
+          <input id="edit-max-devices" type="number" min="1" max="20">
+        </div>
+      </div>
+      <div class="field">
+        <label for="edit-expires-at">过期时间</label>
+        <input id="edit-expires-at" type="datetime-local">
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeEditModal()">取消</button>
+        <button class="btn btn-primary" onclick="saveEdit()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-wrap"></div>
+
+  <script>
+    const state = {
+      editingId: null,
+      licenses: []
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        credentials: "include",
+        ...options
+      });
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : {};
+
+      if (!res.ok) {
+        if (res.status === 401 && data.requiresAdminLogin) {
+          window.location.href = `/admin/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+        }
+        throw new Error(data.message || `请求失败：状态码 ${res.status}`);
+      }
+
+      return data;
+    }
+
+    function showToast(message, type = "info") {
+      const box = document.createElement("div");
+      box.className = `toast ${type}`;
+      box.textContent = message;
+      $("toast-container").appendChild(box);
+
+      requestAnimationFrame(() => box.classList.add("show"));
+      setTimeout(() => {
+        box.classList.remove("show");
+        setTimeout(() => box.remove(), 260);
+      }, 3200);
+    }
+
+    function formatDate(value) {
+      if (!value) return "-";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value;
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function statusLabel(status) {
+      const map = {
+        active: "有效",
+        disabled: "已禁用",
+        expired: "已过期"
+      };
+      return map[status] || status || "未知";
+    }
+
+    function escapeHtml(input) {
+      return String(input ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function renderStats(summary) {
+      $("stat-total").textContent = Number(summary.total || 0).toLocaleString();
+      $("stat-active").textContent = Number(summary.active || 0).toLocaleString();
+      $("stat-disabled").textContent = Number(summary.disabled || 0).toLocaleString();
+      $("stat-expired").textContent = Number(summary.expired || 0).toLocaleString();
+    }
+
+    function renderTable(licenses) {
+      const tbody = $("table-body");
+      if (!licenses.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="padding:2rem;text-align:center;color:#64748b;">暂无卡密记录</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = licenses.map((item) => `
+        <tr>
+          <td class="mono">${item.id}</td>
+          <td>
+            <div style="font-weight:700">${escapeHtml(item.key_preview)}</div>
+            <div class="muted">${escapeHtml(item.last_ip || "")}</div>
+          </td>
+          <td><span class="chip ${escapeHtml(item.effective_status)}">${escapeHtml(statusLabel(item.effective_status))}</span></td>
+          <td>${Number(item.device_count || 0)} / ${Number(item.max_devices || 1)}</td>
+          <td>
+            <div>${escapeHtml(formatDate(item.expires_at))}</div>
+            <div class="muted">${item.expires_at ? "" : "永久有效"}</div>
+          </td>
+          <td>${escapeHtml(item.note || "-")}</td>
+          <td>
+            <div>${escapeHtml(formatDate(item.last_used_at))}</div>
+            <div class="muted">${escapeHtml(item.last_user_agent || "").slice(0, 36)}</div>
+          </td>
+          <td>
+            <div class="actions">
+              <button class="btn btn-secondary" onclick="openEditModal(${item.id})">编辑</button>
+              <button class="btn btn-warning" onclick="toggleStatus(${item.id})">${item.status === "disabled" ? "启用" : "禁用"}</button>
+              <button class="btn btn-secondary" onclick="resetDevices(${item.id})">重置设备</button>
+              <button class="btn btn-danger" onclick="deleteLicense(${item.id})">删除</button>
+            </div>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadLicenses() {
+      try {
+        const status = encodeURIComponent($("filter-status").value);
+        const search = encodeURIComponent($("filter-search").value.trim());
+        const data = await api(`/api/admin/licenses?status=${status}&search=${search}`);
+        state.licenses = data.licenses || [];
+        renderStats(data.summary || {});
+        renderTable(state.licenses);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function generateLicenses() {
+      try {
+        const payload = {
+          prefix: $("input-prefix").value.trim(),
+          quantity: Number.parseInt($("input-quantity").value, 10) || 1,
+          maxDevices: Number.parseInt($("input-max-devices").value, 10) || 1,
+          validityDays: Number.parseInt($("input-validity-days").value, 10) || 0,
+          note: $("input-note").value.trim()
+        };
+
+        const data = await api("/api/admin/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const lines = (data.generated?.keys || []).join("\n");
+        $("generated-output").value = lines;
+        showToast(data.message || "卡密生成成功", "success");
+        loadLicenses();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function copyGenerated() {
+      const text = $("generated-output").value.trim();
+      if (!text) {
+        showToast("当前没有可复制的卡密", "error");
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("已复制到剪贴板", "success");
+      } catch (err) {
+        showToast("复制失败，请手动复制", "error");
+      }
+    }
+
+    function findLicense(id) {
+      return state.licenses.find((item) => Number(item.id) === Number(id));
+    }
+
+    function toDateTimeLocal(value) {
+      if (!value) return "";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      const hh = String(date.getHours()).padStart(2, "0");
+      const mm = String(date.getMinutes()).padStart(2, "0");
+      return `${y}-${m}-${d}T${hh}:${mm}`;
+    }
+
+    function openEditModal(id) {
+      const item = findLicense(id);
+      if (!item) return;
+
+      state.editingId = id;
+      $("edit-note").value = item.note || "";
+      $("edit-status").value = item.status || "active";
+      $("edit-max-devices").value = item.max_devices || 1;
+      $("edit-expires-at").value = toDateTimeLocal(item.expires_at);
+      $("edit-modal").style.display = "flex";
+    }
+
+    function closeEditModal() {
+      state.editingId = null;
+      $("edit-modal").style.display = "none";
+    }
+
+    async function saveEdit() {
+      if (!state.editingId) return;
+
+      try {
+        await api("/api/admin/update", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            id: state.editingId,
+            note: $("edit-note").value.trim(),
+            status: $("edit-status").value,
+            maxDevices: Number.parseInt($("edit-max-devices").value, 10) || 1,
+            expiresAt: $("edit-expires-at").value ? new Date($("edit-expires-at").value).toISOString() : ""
+          })
+        });
+
+        closeEditModal();
+        showToast("卡密已更新", "success");
+        loadLicenses();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function toggleStatus(id) {
+      const item = findLicense(id);
+      if (!item) return;
+
+      try {
+        await api("/api/admin/update", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            id,
+            status: item.status === "disabled" ? "active" : "disabled",
+            note: item.note,
+            maxDevices: item.max_devices,
+            expiresAt: item.expires_at || ""
+          })
+        });
+
+        showToast(item.status === "disabled" ? "卡密已启用" : "卡密已禁用", "success");
+        loadLicenses();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function resetDevices(id) {
+      if (!confirm("确定重置这条卡密的设备绑定吗？买家需要重新登录。")) return;
+
+      try {
+        await api("/api/admin/reset_devices", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id })
+        });
+
+        showToast("设备绑定已重置", "success");
+        loadLicenses();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function deleteLicense(id) {
+      if (!confirm("确定删除这条卡密吗？此操作不可恢复。")) return;
+
+      try {
+        await api("/api/admin/delete", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id })
+        });
+
+        showToast("卡密已删除", "success");
+        loadLicenses();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      $("edit-modal").addEventListener("click", (event) => {
+        if (event.target.id === "edit-modal") {
+          closeEditModal();
+        }
+      });
+      loadLicenses();
+    });
+  </script>
+</body>
+</html>

@@ -219,6 +219,12 @@
       border: 1px solid #93c5fd;
     }
 
+    .btn-logout {
+      background: #fff7ed;
+      color: #9a3412;
+      border: 1px solid #fdba74;
+    }
+
     .notice {
       margin-top: 0.95rem;
       border: 1px solid #f5d0a9;
@@ -805,6 +811,7 @@
         <button class="btn btn-import" onclick="openImportModal()">导入账号</button>
         <button class="btn btn-export-success" onclick="handleExport('success')">导出成功</button>
         <button class="btn btn-export-failed" onclick="handleExport('failed')">导出失败</button>
+        <a class="btn btn-logout" href="/logout">退出访问</a>
       </div>
     </header>
 
@@ -951,6 +958,9 @@
       }
 
       if (!res.ok) {
+        if (res.status === 401 && data && data.requiresLogin) {
+          window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+        }
         const msg = (data && (data.message || data.error)) || `请求失败：状态码 ${res.status}`;
         throw new Error(msg);
       }
