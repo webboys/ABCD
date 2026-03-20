@@ -1,0 +1,13 @@
+.dev.vars
+.wrangler/
+node_modules/
+
+_cf_cookie.txt
+_ref_zip/
+screen.png
+new_deploy-main.zip
+_orig_dashboard_dump.html
+code.html
+
+小K工作室 - Dashboard.html
+小K工作室 - Dashboard_files/
